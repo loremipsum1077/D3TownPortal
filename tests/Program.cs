@@ -109,7 +109,17 @@ try
         Find(caption)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump();
     }
+    bool HasText(string text) => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == text);
+    void SetAdvanced(bool enabled)
+    {
+        window.GetVisualDescendants().OfType<ToggleSwitch>().Single().IsChecked = enabled;
+        Pump();
+    }
     Capture("welcome");
+    Expect(!HasText("Developer setup"), "developer route hidden on first run");
+    SetAdvanced(true);
+    Expect(HasText("Developer setup"), "developer route available in advanced mode");
+    SetAdvanced(false);
     Expect(window.Icon != null, "portal window icon");
     window.Width = window.MinWidth;
     window.Height = window.MinHeight;
@@ -132,13 +142,62 @@ try
     Click("Skip all");
     Capture("review");
     Click("Finish setup");
-    Wait(() => Find("Advanced") != null && ui.Load().Complete, "desktop express setup");
+    Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
     Capture("dashboard");
-    Click("Advanced");
+    Expect(Find("Developer tools") == null && Find("Start synthetic") == null, "simple mode hides tools");
+    Click("Data Sources");
+    Click("Console data");
+    Click("PS4");
+    Click("Cancel");
+    Expect(ui.Load().Platform == "None", "discard unsaved console draft");
+    Click("Data Packs");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = Path.GetFullPath("examples/packs");
+    Pump();
+    Click("Save packs");
+    Wait(() => HasText("8 records verified"), "pack status refresh");
+    Click("Diagnostics");
+    Wait(() => Find("Run checks") != null, "diagnostics");
+    Click("Settings");
+    SetAdvanced(true);
+    Expect(ui.Load().Advanced, "advanced preference saved");
+    window.Close();
+    window = new MainWindow(ui);
+    window.Show();
+    Click("Developer tools");
     Click("Start synthetic");
     Wait(() => Find("Stop synthetic") != null, "synthetic instance running");
+    SetAdvanced(false);
+    Expect(Find("Stop synthetic") != null && ui.Load().Advanced, "active process stays accessible");
     Click("Stop synthetic");
     Wait(() => Find("Start synthetic") != null, "synthetic instance stopped");
+    SetAdvanced(false);
+    Wait(() => HasText("2 of 2 ready") && Find("Developer tools") == null, "leaving advanced returns to home");
+    Directory.Move(ui.Instance, PathOf("previous test instance"));
+    Click("Recheck");
+    Wait(() => HasText("1 of 2 ready"), "missing local instance detected");
+    Click("Restore");
+    Wait(() => HasText("2 of 2 ready"), "restored local instance");
+    window.Close();
+    var missingPack = ui.Load();
+    missingPack.Packs = PathOf("no such folder");
+    ui.Save(missingPack);
+    window = new MainWindow(ui);
+    window.Show();
+    Wait(() => HasText("2 of 2 ready") && Find("Fix") != null, "optional issue does not block setup");
+    Click("Fix");
+    Click("Clear selection");
+    Click("Save packs");
+    Wait(() => HasText("2 of 2 ready") && ui.Load().Packs == "", "fixed optional pack directly");
+    var installed = ui.Load().Installed;
+    File.WriteAllText(installed, "damaged test executable");
+    Click("Recheck");
+    Wait(() => HasText("0 of 2 ready"), "broken installation blocks instance check");
+    Click("Fix");
+    Click("Install or repair");
+    Wait(() => HasText("2 of 2 ready"), "repair from dashboard");
+    window.Width = window.MinWidth;
+    window.Height = window.MinHeight;
+    Capture("workspace-small");
     window.Close();
 }
 finally { temp.Delete(true); }

@@ -10,8 +10,6 @@ namespace TownPortal;
 public sealed partial class MainWindow
 {
     Process? child;
-    string health = "";
-    bool healthy;
 
     void CheckRow(string title, string detail, Step page, bool valid)
     {
@@ -22,7 +20,7 @@ public sealed partial class MainWindow
                 Text(title, 15, Ivory, true), Text(detail, 13, valid ? Muted : Amber)) }, edit)));
     }
 
-    bool Checklist(bool home)
+    bool Checklist()
     {
         bool passed = true;
         void CheckOne(string title, Step step, Func<string> check)
@@ -32,11 +30,6 @@ public sealed partial class MainWindow
         }
         CheckOne(plan.Mode + " installation", Step.Install, () =>
         {
-            if (home)
-            {
-                if (!healthy) throw new InvalidDataException(health);
-                return $"D3Sanctuary {plan.Version}  ·  Management check passed";
-            }
             return setup.CheckInstall(plan) + "\n" + setup.Target(plan);
         });
         CheckOne("PC client", Step.Client, () => Sources.CheckPc(plan.Pc));
@@ -48,7 +41,7 @@ public sealed partial class MainWindow
     {
         Heading("Setup guide   /   05", "Review your setup",
             "We’ll prepare the server, configure your local instance and run an offline test. You can safely repeat these steps.");
-        var ready = Checklist(false);
+        var ready = Checklist();
         body.Children.Add(Text("The included server supports local tests only. Setup can finish without a playable game.", 14, Muted));
         var install = Button(ready ? "Finish setup" : "Check again", () =>
         {
@@ -60,45 +53,6 @@ public sealed partial class MainWindow
                 () => ShowPage(Step.Home));
         }, true);
         Footer(Button("Back", () => ShowPage(plan.QuickReview ? Step.Welcome : Step.Data)), install);
-    }
-
-    void Dashboard()
-    {
-        Heading("Local workspace", "Your Sanctuary", "Checking your installation…");
-        Run("Checking local server…", async token =>
-        {
-            try { health = await setup.Verify(plan, token); healthy = true; }
-            catch (Exception e) when (e is not OperationCanceledException) { health = e.Message; healthy = false; }
-        }, DrawHome);
-    }
-
-    void DrawHome()
-    {
-        body.Children.Clear();
-        Heading("Local workspace", healthy ? "Your Sanctuary" : "Review your installation",
-            "Setup and game availability are separate. This development build supports offline testing.");
-        var ready = Checklist(true);
-        body.Children.Add(Panel(Stack(4, Text(ready ? "Setup complete" : "Setup needs attention", 17, ready ? Gold : Amber, true),
-            Text(ready ? "Local instance configured. Play is unavailable in this build." : "Choose Fix above to review the affected step.", 14, Muted)), ready));
-        var tools = Row(9, Button(advanced ? "Hide tools" : "Advanced tools", () => { advanced = !advanced; DrawHome(); }));
-        if (plan.Packs != "") tools.Children.Add(Button("View records", Records));
-        body.Children.Add(tools);
-        if (advanced)
-        {
-            body.Children.Add(Text(plan.Installed, 13, Muted));
-            body.Children.Add(Button("Open local settings folder", () =>
-                Process.Start(new ProcessStartInfo(setup.Home) { UseShellExecute = true })));
-            if (healthy)
-            {
-                var running = health == "running";
-                body.Children.Add(Row(8, Button(running ? "Stop synthetic" : "Start synthetic", () =>
-                    Run("Updating instance…", running ? Stop : Start, () => ShowPage(Step.Home))),
-                    Button("Marker test", () => Simulate(false)), Button("Walk test", () => Simulate(true))));
-            }
-        }
-        var edit = Button("Change setup", () => ShowPage(Step.Welcome));
-        edit.IsEnabled = child == null;
-        Footer(edit, Button("Recheck", () => ShowPage(Step.Home), true));
     }
 
     async void Records()
@@ -171,7 +125,7 @@ public sealed partial class MainWindow
         {
             child = null;
             process.Dispose();
-            if (!closing && busy == null && plan.Page == Step.Home) ShowPage(Step.Home);
+            if (!closing && busy == null && section is Section.Home or Section.Developer) ShowPage(Step.Home);
         }
     }
 
@@ -200,7 +154,7 @@ public sealed partial class MainWindow
         busy = cancel;
         message.Text = label;
         progress.IsVisible = progress.IsIndeterminate = true;
-        body.IsEnabled = false;
+        rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = false;
         var previous = footer.Children.FirstOrDefault();
         Footer(new Border(), Button("Cancel", cancel.Cancel));
         var success = false;
@@ -210,19 +164,25 @@ public sealed partial class MainWindow
             success = true;
             message.Text = "";
         }
-        catch (OperationCanceledException) { message.Text = "Stopped. Your choices are saved. Retry when ready."; }
+        catch (OperationCanceledException) { message.Text = "Stopped. Retry when ready."; }
         catch (Exception ex) { message.Text = ex.Message; }
         finally
         {
             busy = null;
             progress.IsVisible = progress.IsIndeterminate = false;
-            body.IsEnabled = true;
+            rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = true;
             footer.Children.Clear();
             if (previous != null) footer.Children.Add(previous);
         }
-        if (closing) { closing = false; Close(); return; }
+        if (closing)
+        {
+            if (success && plan.Page == Step.Home) plan = setup.Load();
+            closing = false;
+            Close();
+            return;
+        }
         if (success) done();
-        else if (plan.Page == Step.Home)
+        else if (plan.Page == Step.Home && previous == null)
             Footer(new Border(), Button("Retry", () => ShowPage(Step.Home)));
     }
 }

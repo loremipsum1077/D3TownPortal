@@ -26,6 +26,9 @@ public sealed class Plan
     public string Installed { get; set; } = "";
     public bool Complete { get; set; }
     public bool QuickReview { get; set; }
+    public bool Advanced { get; set; }
+
+    public Plan Copy() => (Plan)MemberwiseClone();
 }
 
 public sealed class Setup(string home)
@@ -184,12 +187,15 @@ public sealed class Setup(string home)
         finally { File.Delete(temp); }
     }
 
-    public async Task Prepare(Plan p, IProgress<string> progress, CancellationToken token)
+    public async Task Prepare(Plan p, IProgress<string> progress, CancellationToken token, bool checkSources = true)
     {
         progress.Report("Checking folders and prerequisites");
         CheckInstall(p);
-        Sources.CheckPc(p.Pc);
-        Sources.CheckData(p);
+        if (checkSources)
+        {
+            Sources.CheckPc(p.Pc);
+            Sources.CheckData(p);
+        }
         token.ThrowIfCancellationRequested();
         var exe = Target(p);
         if (p.Mode == Route.Developer)
@@ -226,10 +232,15 @@ public sealed class Setup(string home)
         Save(p);
     }
 
-    public async Task<string> Verify(Plan p, CancellationToken token)
+    public void CheckExecutable(Plan p)
     {
         if (!File.Exists(p.Installed) || Hash(p.Installed) != p.Digest)
             throw new InvalidDataException("Server missing or changed. Review installation to restore or select it again.");
+    }
+
+    public async Task<string> Verify(Plan p, CancellationToken token)
+    {
+        CheckExecutable(p);
         var status = await Processes.Cli(p.Installed, Instance, "doctor", token);
         if (status.Code == "setup_required") throw new InvalidDataException("Instance missing. Run setup again to restore it.");
         return status.Code;

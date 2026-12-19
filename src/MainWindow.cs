@@ -12,20 +12,22 @@ namespace TownPortal;
 public sealed partial class MainWindow : Window
 {
     readonly Setup setup;
-    readonly Plan plan;
+    Plan plan;
     readonly StackPanel body = Stack(13), rail = Stack(6);
+    readonly StackPanel sidebarBottom = Stack(14);
     readonly Grid footer = new();
     readonly TextBlock message = Text("", 14, Amber);
     readonly ProgressBar progress = new() { Height = 3, Foreground = Ink(UiGold), IsVisible = false };
     readonly ScrollViewer scroll;
     CancellationTokenSource? busy;
-    bool closing, advanced;
+    bool closing;
     readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
     public MainWindow(Setup setup)
     {
         this.setup = setup;
         plan = setup.Load();
+        if (plan.Mode == Route.Developer && plan.Page != Step.Home) plan.Advanced = true;
         Title = "D3TownPortal";
         Icon = PortalIcon();
         Width = 1000;
@@ -42,9 +44,8 @@ public sealed partial class MainWindow : Window
         }
         Add(side, 0, new Border { Padding = new Thickness(26, 36, 10, 40),
             Child = Stack(5, Text("D3 TownPortal", 23, Gold, true), Text("LOCAL WORKSPACE", 11, UiGold, true)) });
-        Add(side, 1, new Border { Padding = new Thickness(15, 0), Child = rail });
-        Add(side, 2, new Border { Padding = new Thickness(26, 0, 0, 24),
-            Child = Text("Development build   /   0.1", 12, Muted) });
+        Add(side, 1, new ScrollViewer { Content = new Border { Padding = new Thickness(15, 0), Child = rail } });
+        Add(side, 2, new Border { Padding = new Thickness(26, 10, 12, 24), Child = sidebarBottom });
         var main = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
         scroll = new ScrollViewer { Content = body };
         Add(main, 0, scroll);
@@ -101,8 +102,18 @@ public sealed partial class MainWindow : Window
         Save();
         message.Text = "";
         rail.Children.Clear();
+        sidebarBottom.Children.Clear();
+        if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
+        sidebarBottom.Children.Add(Text("Development build   /   0.1", 12, Muted));
         body.Children.Clear();
+        footer.Children.Clear();
         scroll.Offset = default;
+        if (step == Step.Home)
+        {
+            WorkspaceNavigation();
+            DrawSection();
+            return;
+        }
         string[] names = ["Get started", "Installation", "PC client", "Game data", "Review"];
         for (var i = 0; i < names.Length; i++)
         {
@@ -117,7 +128,7 @@ public sealed partial class MainWindow : Window
             });
         }
         rail.Children.Add(new Border { Padding = new Thickness(14, 15),
-            Child = Text("Workspace", 15, step == Step.Home ? UiGold : Muted, true) });
+            Child = Text("Workspace", 15, Muted, true) });
         switch (step)
         {
             case Step.Welcome: Welcome(); break;
@@ -125,7 +136,6 @@ public sealed partial class MainWindow : Window
             case Step.Client: Client(); break;
             case Step.Data: Data(); break;
             case Step.Review: Review(); break;
-            case Step.Home: Dashboard(); break;
         }
     }
 
@@ -143,6 +153,7 @@ public sealed partial class MainWindow : Window
         for (var i = 0; i < options.Length; i++)
         {
             var mode = (Route)i;
+            if (mode == Route.Developer && !plan.Advanced) continue;
             var selected = plan.Mode == mode;
             var title = Text(options[i].Item1, 16, selected ? Gold : Ivory, true);
             var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Welcome); });
@@ -170,7 +181,7 @@ public sealed partial class MainWindow : Window
         var input = new TextBox { Text = value, PlaceholderText = file ? "Choose an executable" : "Choose a folder",
             VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 40 };
         input.TextChanged += (_, _) => { var current = input.Text?.Trim() ?? ""; if (value != current)
-            { value = current; set(current); Changed(); } };
+            { value = current; set(current); if (plan.Page != Step.Home) Changed(); } };
         var browse = Button("Browse…", async () =>
         {
             try
@@ -184,7 +195,7 @@ public sealed partial class MainWindow : Window
                 if (path == null) return;
                 input.Text = path;
                 set(path);
-                Changed();
+                if (plan.Page != Step.Home) Changed();
                 picked?.Invoke(path);
             }
             catch (Exception ex) { message.Text = ex.Message; }

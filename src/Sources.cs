@@ -68,30 +68,32 @@ public static class Sources
     public static string CheckData(Plan p)
     {
         var result = new List<string>();
-        if (p.Platform != "None")
-        {
-            if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
-                throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
-            var root = Directory.Exists(Path.Combine(p.Base, "CPKs")) ? p.Base : Path.Combine(p.Base, "romfs");
-            var files = Archives(Path.Combine(root, "CPKs"));
-            if (!files.ContainsKey("Common.cpk")) throw new InvalidDataException("Select the base folder containing CPKs/Common.cpk.");
-            var update = root;
-            if (p.Platform == "PS4" && p.Update != "")
-            {
-                update = p.Update;
-                if (!Path.IsPathFullyQualified(update) || Path.GetFullPath(update).Equals(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Clear the update field for an already merged folder.");
-                static string Id(string folder) => Regex.Match(new DirectoryInfo(folder).Name.ToUpperInvariant(), @"CUSA\d{5}").Value;
-                if (Id(root) != "" && Id(update) != "" && Id(root) != Id(update))
-                    throw new InvalidDataException("Choose the matching PS4 update. The folder title IDs differ.");
-                foreach (var file in Archives(Path.Combine(update, "CPKs"))) files[file.Key] = file.Value;
-            }
-            var patches = Archives(Path.Combine(update, "Update/CPKs"));
-            if (!patches.ContainsKey("Patch2_7_7.cpk")) throw new InvalidDataException("Missing Update/CPKs/Patch2_7_7.cpk. Choose the 2.7.7 update.");
-            result.Add($"{p.Platform} layout  ·  {files.Count} base and {patches.Count} patch archives");
-        }
+        if (p.Platform != "None") result.Add(CheckConsole(p));
         if (p.Packs != "") result.Add($"{Catalog.Load(p.Packs).Count} custom records");
         return result.Count == 0 ? "No optional data selected" : string.Join("   /   ", result);
+    }
+
+    public static string CheckConsole(Plan p)
+    {
+        if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
+            throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
+        var root = Directory.Exists(Path.Combine(p.Base, "CPKs")) ? p.Base : Path.Combine(p.Base, "romfs");
+        var files = Archives(Path.Combine(root, "CPKs"));
+        if (!files.ContainsKey("Common.cpk")) throw new InvalidDataException("Select the base folder containing CPKs/Common.cpk.");
+        var update = root;
+        if (p.Platform == "PS4" && p.Update != "")
+        {
+            update = p.Update;
+            if (!Path.IsPathFullyQualified(update) || Path.GetFullPath(update).Equals(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Clear the update field for an already merged folder.");
+            static string Id(string folder) => Regex.Match(new DirectoryInfo(folder).Name.ToUpperInvariant(), @"CUSA\d{5}").Value;
+            if (Id(root) != "" && Id(update) != "" && Id(root) != Id(update))
+                throw new InvalidDataException("Choose the matching PS4 update. The folder title IDs differ.");
+            foreach (var file in Archives(Path.Combine(update, "CPKs"))) files[file.Key] = file.Value;
+        }
+        var patches = Archives(Path.Combine(update, "Update/CPKs"));
+        if (!patches.ContainsKey("Patch2_7_7.cpk")) throw new InvalidDataException("Missing Update/CPKs/Patch2_7_7.cpk. Choose the 2.7.7 update.");
+        return $"{p.Platform} layout  ·  {files.Count} base and {patches.Count} patch archives";
     }
 }
 

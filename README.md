@@ -17,7 +17,7 @@ Choose **Step by step** for a guided walkthrough. Closing the guide saves your c
 | Express | Uses the included management build under `%LOCALAPPDATA%\D3TownPortal\Server`. |
 | Custom | Installs the same build in a dedicated writable folder you choose. |
 | Existing | Runs a trusted `d3sanctuary.exe` in place after confirmation. |
-| Developer | Builds the management target from a trusted local D3Sanctuary checkout with CMake and Visual Studio C++ tools. |
+| Developer (Advanced mode) | Builds the management target from a trusted local D3Sanctuary checkout with CMake and Visual Studio C++ tools. |
 
 Express and Custom compare SHA-256 hashes of the embedded and installed files. This checks copy integrity. It does not authenticate the publisher. TownPortal refuses to overwrite an unrelated executable. When repairing a changed copy of the same managed build, it first preserves the old file with a `.bak` suffix. If a different build is present, choose Existing or install into another folder.
 
@@ -34,7 +34,20 @@ Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch
 
 ## Local workspace
 
-**Recheck** verifies the installed server and sources. **Change setup** opens the guide. **Advanced tools** provides the marker and walk simulations, synthetic process controls and access to local settings. Stop the process started here before changing installation paths. Closing the app requests shutdown of a process it started.
+After the first setup, TownPortal opens **Home**. The sidebar stays available as you move between workspace pages.
+
+| Page | Actions |
+| --- | --- |
+| Home | **Recheck** verifies the installed server, local instance and selected sources. Both required checks can pass with no optional data. **Fix** opens the affected page. **Restore** runs instance setup again if the configuration is missing. |
+| Setup | Change or repair the installation without reselecting optional data. |
+| Data Sources | Save or clear the PC and console selections independently. |
+| Data Packs | Validate and save a folder, clear the selection or view the saved records. |
+| Diagnostics | Run the checks again or copy a status summary without paths and error messages. |
+| Settings | Review the current mode and open the local settings folder. |
+
+Save changes before leaving an editor. Switching pages discards unapplied edits. Clearing a source disconnects the folder and keeps its files.
+
+**Advanced mode** is off by default. The switch at the bottom of the sidebar is available on the welcome page and in the workspace. It remembers your choice and reveals the Developer installation option and **Developer tools** page. The tools include the marker and walk simulations and synthetic process controls. Stop a process started here before hiding the tools or changing installation paths. Closing the app requests shutdown of a process it started.
 
 Settings are under `%LOCALAPPDATA%\D3TownPortal`. The guide saves a single workspace in `setup-v1.json`. The instance uses `instances\default`. The first run imports earlier `sources.json` and `executable.txt` choices when available. Keep this folder private. Never remove instance lock files to force a restart.
 
