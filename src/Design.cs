@@ -8,8 +8,19 @@ namespace TownPortal;
 static class Design
 {
     public static IBrush Ink(string hex) => Brush.Parse(hex);
-    public const string Gold = "#F2C886", Mint = "#75DFCF", Muted = "#AEBCCB", White = "#F4F6FA";
-    public static TextBlock Text(string text, double size = 15, string color = White, bool bold = false) => new()
+    // Console UI accents. Dark surfaces and parchment text are launcher-specific.
+    public const string Gold = "#C7B377", UiGold = "#CD9D51", Fire = "#FF691E", Amber = "#FFA800";
+    public const string Ivory = "#F6E9D1", Muted = "#C6B8A4", Bronze = "#64482F";
+    public const string Ash = "#100F0F", Rail = "#0C0A0A", Shadow = "#080606";
+
+    public static LinearGradientBrush Shade(string from, string to, bool across = false) => new()
+    {
+        StartPoint = RelativePoint.TopLeft,
+        EndPoint = new RelativePoint(across ? 1 : 0, across ? 0 : 1, RelativeUnit.Relative),
+        GradientStops = new GradientStops { new(Color.Parse(from), 0), new(Color.Parse(to), 1) }
+    };
+
+    public static TextBlock Text(string text, double size = 15, string color = Ivory, bool bold = false) => new()
     {
         Text = text, FontSize = size, Foreground = Ink(color), TextWrapping = TextWrapping.Wrap,
         FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center
@@ -42,8 +53,9 @@ static class Design
 
     public static Border Panel(Control child, bool selected = false) => new()
     {
-        Background = Ink(selected ? "#153939" : "#192431"), BorderThickness = new Thickness(1),
-        BorderBrush = Ink(selected ? "#5CCBB9" : "#304050"), CornerRadius = new CornerRadius(10),
+        Background = selected ? Shade("#481710", "#241312", true) : Shade("#241F1C", "#1B1817"),
+        BorderThickness = new Thickness(1),
+        BorderBrush = Ink(selected ? UiGold : "#513D2E"), CornerRadius = new CornerRadius(4),
         Padding = new Thickness(18, 14), Child = child
     };
 
@@ -51,11 +63,18 @@ static class Design
     {
         var button = new Button
         {
-            Content = caption, Padding = new Thickness(17, 10), FontSize = 14, CornerRadius = new CornerRadius(7),
-            Background = Ink(primary ? Mint : "#253446"), Foreground = Ink(primary ? "#0B2326" : White),
-            BorderThickness = new Thickness(0), FontWeight = FontWeight.SemiBold,
+            Content = caption, Padding = new Thickness(17, 10), FontSize = 14, CornerRadius = new CornerRadius(4),
+            Background = primary ? Shade("#94291C", "#510E0B") : Shade("#392D25", "#231C18"),
+            Foreground = Ink(primary ? Ivory : Gold), BorderBrush = Ink(primary ? UiGold : Bronze),
+            BorderThickness = new Thickness(caption.Length == 0 ? 0 : 1), FontWeight = FontWeight.SemiBold,
             HorizontalContentAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
         };
+        button.Resources["ButtonBackgroundPointerOver"] = Ink(primary ? "#AE3723" : "#4B3526");
+        button.Resources["ButtonBackgroundPressed"] = Ink(primary ? "#490B08" : "#221915");
+        button.Resources["ButtonForegroundPointerOver"] = Ink(Ivory);
+        button.Resources["ButtonForegroundPressed"] = Ink(Gold);
+        button.Resources["ButtonBorderBrushPointerOver"] = Ink(UiGold);
+        button.Resources["ButtonBorderBrushPressed"] = Ink(Fire);
         button.Click += (_, _) => action();
         return button;
     }
@@ -70,18 +89,18 @@ public sealed class PortalArt : Control
         for (int n = 0; n < 34; n++)
         {
             var r = 83 - 2 * n;
-            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(6, 31, 179, 170)), null, center, r, r);
+            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(7, 215, 47, 9)), null, center, r, r);
         }
         foreach (var r in new[] { 43, 47, 58, 74 })
-            ctx.DrawEllipse(null, new Pen(Design.Ink(r == 47 ? "#68D7CA" : "#29575E"), 1), center, r, r);
+            ctx.DrawEllipse(null, new Pen(Design.Ink(r == 47 ? Design.Fire : "#773A1A"), 1), center, r, r);
         for (var i = 0; i < 48; i++)
         {
             var angle = Math.PI * i / 24;
             Point At(double r) => new(116 + r * Math.Cos(angle), 86 + r * Math.Sin(angle));
-            ctx.DrawLine(new Pen(Design.Ink(i % 6 == 0 ? Design.Gold : "#397172")), At(52), At(i % 6 == 0 ? 65 : 55));
+            ctx.DrawLine(new Pen(Design.Ink(i % 6 == 0 ? Design.UiGold : "#A45623")), At(52), At(i % 6 == 0 ? 65 : 55));
         }
-        ctx.DrawGeometry(Design.Ink(Design.Gold), null, Geometry.Parse("M116 40 L121 80 L146 86 L121 92 L116 132 L111 92 L86 86 L111 80 Z"));
-        ctx.DrawGeometry(Design.Ink("#0D1D2A"), null, Geometry.Parse("M0 112 L33 133 L55 112 L87 148 L111 157 L149 132 L174 101 L185 110 L209 90 L250 117 L250 210 L0 210 Z"));
-        ctx.DrawGeometry(Design.Ink("#09131F"), null, Geometry.Parse("M0 125 L34 151 L61 139 L109 170 L137 164 L164 143 L190 151 L235 115 L250 210 L0 210 Z"));
+        ctx.DrawGeometry(Design.Shade(Design.Ivory, Design.Amber), null, Geometry.Parse("M116 40 L121 80 L146 86 L121 92 L116 132 L111 92 L86 86 L111 80 Z"));
+        ctx.DrawGeometry(Design.Ink("#1D100D"), null, Geometry.Parse("M0 112 L33 133 L55 112 L87 148 L111 157 L149 132 L174 101 L185 110 L209 90 L250 117 L250 210 L0 210 Z"));
+        ctx.DrawGeometry(Design.Ink(Design.Shadow), null, Geometry.Parse("M0 125 L34 151 L61 139 L109 170 L137 164 L164 143 L190 151 L235 115 L250 210 L0 210 Z"));
     }
 }

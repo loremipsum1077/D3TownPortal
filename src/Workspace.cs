@@ -17,9 +17,9 @@ public sealed partial class MainWindow
     {
         var edit = Button(valid ? "Edit" : "Fix", () => ShowPage(page));
         edit.IsEnabled = child == null;
-        body.Children.Add(Panel(GridOf("30,*,Auto", Text(valid ? "✓" : "!", 19, valid ? Mint : Gold, true),
+        body.Children.Add(Panel(GridOf("30,*,Auto", Text(valid ? "✓" : "!", 19, valid ? Gold : Fire, true),
             new Border { Padding = new Thickness(0, 0, 12, 0), Child = Stack(4,
-                Text(title, 15, White, true), Text(detail, 13, valid ? Muted : Gold)) }, edit)));
+                Text(title, 15, Ivory, true), Text(detail, 13, valid ? Muted : Amber)) }, edit)));
     }
 
     bool Checklist(bool home)
@@ -78,7 +78,7 @@ public sealed partial class MainWindow
         Heading("Local workspace", healthy ? "Your Sanctuary" : "Review your installation",
             "Setup and game availability are separate. This development build supports offline testing.");
         var ready = Checklist(true);
-        body.Children.Add(Panel(Stack(4, Text(ready ? "Setup complete" : "Setup needs attention", 17, ready ? Mint : Gold, true),
+        body.Children.Add(Panel(Stack(4, Text(ready ? "Setup complete" : "Setup needs attention", 17, ready ? Gold : Amber, true),
             Text(ready ? "Local instance configured. Play is unavailable in this build." : "Choose Fix above to review the affected step.", 14, Muted)), ready));
         var tools = Row(9, Button(advanced ? "Hide tools" : "Advanced tools", () => { advanced = !advanced; DrawHome(); }));
         if (plan.Packs != "") tools.Children.Add(Button("View records", Records));
@@ -124,9 +124,9 @@ public sealed partial class MainWindow
                 if (list.SelectedIndex >= 0 && list.SelectedIndex < visible.Count) preview.Text = visible[list.SelectedIndex].Preview;
             };
             Refresh();
-            var window = new Window { Title = "Resolved records", Width = 600, Height = 570,
+            var window = new Window { Title = "Resolved records", Background = Ink(Ash), Width = 600, Height = 570,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(24),
-                    Child = Stack(12, Text("Custom records", 21, White, true), filter, list, preview) } };
+                    Child = Stack(12, Text("Custom records", 21, Ivory, true), filter, list, preview) } };
             await window.ShowDialog(this);
         }
         catch (Exception e) { message.Text = e.Message; }

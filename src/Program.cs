@@ -32,7 +32,18 @@ public sealed class App : Application
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Dark;
-        Styles.Add(new FluentTheme());
+        var theme = new FluentTheme();
+        theme.Palettes[ThemeVariant.Dark] = new ColorPaletteResources
+        {
+            Accent = Avalonia.Media.Color.Parse(Design.UiGold),
+            BaseHigh = Avalonia.Media.Color.Parse(Design.Ivory),
+            BaseMedium = Avalonia.Media.Color.Parse(Design.Muted)
+        };
+        Styles.Add(theme);
+        Resources["TextControlBackground"] = Design.Ink(Design.Rail);
+        Resources["TextControlBackgroundFocused"] = Design.Ink(Design.Shadow);
+        Resources["TextControlBorderBrush"] = Design.Ink(Design.Bronze);
+        Resources["TextControlBorderBrushFocused"] = Design.Ink(Design.UiGold);
     }
 
     public override void OnFrameworkInitializationCompleted()
