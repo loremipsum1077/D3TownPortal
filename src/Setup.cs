@@ -21,6 +21,8 @@ public sealed class Plan
     public string Base { get; set; } = "";
     public string Update { get; set; } = "";
     public string Packs { get; set; } = "";
+    public PackChoice[] PackOrder { get; set; } = [];
+    public string ConsoleIndex { get; set; } = "";
     public string Version { get; set; } = "";
     public string Digest { get; set; } = "";
     public string Installed { get; set; } = "";
@@ -53,6 +55,8 @@ public sealed class Setup(string home)
             {
                 plan = JsonSerializer.Deserialize<Plan>(File.ReadAllText(State), Json) ?? throw new JsonException();
                 if (typeof(Plan).GetProperties().Any(p => p.GetValue(plan) == null)
+                    || plan.PackOrder.Any(p => p == null || string.IsNullOrWhiteSpace(p.File))
+                    || plan.PackOrder.Select(p => p.File).Distinct().Count() != plan.PackOrder.Length
                     || plan.Platform is not ("Switch" or "PS4" or "None")) throw new JsonException();
                 return plan;
             }

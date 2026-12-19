@@ -52,7 +52,11 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
         var console = Requirement.Inspect("Console data", () => Sources.CheckConsole(plan), plan.Platform != "None");
         token.ThrowIfCancellationRequested();
-        var packs = Requirement.Inspect("Custom packs", () => $"{Catalog.Load(plan.Packs).Count} records verified", plan.Packs != "");
+        var packs = Requirement.Inspect("Custom packs", () =>
+        {
+            var data = Catalog.Resolve(plan);
+            return $"{data.Enabled} of {data.Layers.Count} enabled  ·  {data.Winners.Count} records";
+        }, plan.Packs != "");
         return new(server, instance, client, console, packs, running);
     }
 }

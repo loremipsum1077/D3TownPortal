@@ -108,6 +108,17 @@ class Packs(Scratch):
         self.pack("b", {"value": 2, "replaces": "a"})
         self.assertEqual(load_packs(self.root).resolve("new.kind", "42"), 2)
 
+    def test_saved_priority(self):
+        self.pack("a", {"value": 1})
+        self.pack("b", {"value": 2})
+        self.write("extra.json", b"invalid")
+        order = [{"File": "a.json", "Enabled": True}, {"File": "b.json", "Enabled": True}]
+        self.assertEqual(load_packs(self.root, order=order).resolve("new.kind", "42"), 1)
+        order[0]["Enabled"] = False
+        self.assertEqual(load_packs(self.root, order=order).resolve("new.kind", "42"), 2)
+        order[1]["Enabled"] = False
+        self.assertFalse(load_packs(self.root, order=order).records)
+
     def test_resources(self):
         self.write("files/new.dat")
         self.pack("a", {"file": "files/new.dat"})

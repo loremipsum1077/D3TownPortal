@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace TownPortal;
@@ -69,17 +68,20 @@ public static class Sources
     {
         var result = new List<string>();
         if (p.Platform != "None") result.Add(CheckConsole(p));
-        if (p.Packs != "") result.Add($"{Catalog.Load(p.Packs).Count} custom records");
+        if (p.Packs != "") result.Add($"{Catalog.Resolve(p).Winners.Count} custom records");
         return result.Count == 0 ? "No optional data selected" : string.Join("   /   ", result);
     }
 
-    public static string CheckConsole(Plan p)
+    public static string CheckConsole(Plan p) => InspectConsole(p).Summary;
+
+    public static ConsoleInventory InspectConsole(Plan p)
     {
         if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
             throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
         var root = Directory.Exists(Path.Combine(p.Base, "CPKs")) ? p.Base : Path.Combine(p.Base, "romfs");
         var files = Archives(Path.Combine(root, "CPKs"));
         if (!files.ContainsKey("Common.cpk")) throw new InvalidDataException("Select the base folder containing CPKs/Common.cpk.");
+        var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var update = root;
         if (p.Platform == "PS4" && p.Update != "")
         {
@@ -89,90 +91,16 @@ public static class Sources
             static string Id(string folder) => Regex.Match(new DirectoryInfo(folder).Name.ToUpperInvariant(), @"CUSA\d{5}").Value;
             if (Id(root) != "" && Id(update) != "" && Id(root) != Id(update))
                 throw new InvalidDataException("Choose the matching PS4 update. The folder title IDs differ.");
-            foreach (var file in Archives(Path.Combine(update, "CPKs"))) files[file.Key] = file.Value;
+            foreach (var file in Archives(Path.Combine(update, "CPKs")))
+            {
+                updated.Add(file.Key);
+                files[file.Key] = file.Value;
+            }
         }
         var patches = Archives(Path.Combine(update, "Update/CPKs"));
         if (!patches.ContainsKey("Patch2_7_7.cpk")) throw new InvalidDataException("Missing Update/CPKs/Patch2_7_7.cpk. Choose the 2.7.7 update.");
-        return $"{p.Platform} layout  ·  {files.Count} base and {patches.Count} patch archives";
-    }
-}
-
-public record Entry(string Key, string Owner, string Preview);
-
-public static class Catalog
-{
-    static string Name(string? text) => text != null && Regex.IsMatch(text, @"\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}\z")
-        ? text : throw new InvalidDataException("Use simple letters, digits, underscores, dots and hyphens for pack names and IDs.");
-
-    static void Unique(JsonElement element)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            var seen = new HashSet<string>();
-            foreach (var prop in element.EnumerateObject())
-            {
-                if (!seen.Add(prop.Name)) throw new InvalidDataException("Duplicate JSON key in a pack.");
-                Unique(prop.Value);
-            }
-        }
-        if (element.ValueKind == JsonValueKind.Array)
-            foreach (var item in element.EnumerateArray()) Unique(item);
-        if (element.ValueKind == JsonValueKind.Number && !double.IsFinite(element.GetDouble()))
-            throw new InvalidDataException("Pack numbers must be finite.");
-    }
-
-    public static List<Entry> Load(string folder)
-    {
-        if (!Path.IsPathFullyQualified(folder) || !Directory.Exists(folder))
-            throw new InvalidDataException("Choose the folder of JSON packs or clear the field.");
-        var records = new Dictionary<string, Entry>();
-        var owners = new HashSet<string>();
-        foreach (var path in Directory.EnumerateFiles(folder, "*.json").Order(StringComparer.Ordinal))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(path));
-                var root = doc.RootElement;
-                Unique(root);
-                var owner = Name(root.GetProperty("pack").GetString());
-                var datasets = root.GetProperty("datasets").EnumerateObject();
-                if (!owners.Add(owner) || root.GetProperty("schema").GetInt32() != 1
-                    || root.EnumerateObject().Count() != 3 || !datasets.Any()) throw new JsonException();
-                foreach (var category in datasets)
-                {
-                    if (!category.Value.EnumerateObject().Any()) throw new JsonException();
-                    foreach (var pair in category.Value.EnumerateObject())
-                    {
-                        var key = Name(category.Name) + "/" + Name(pair.Name);
-                        var entry = pair.Value;
-                        var replaces = entry.TryGetProperty("replaces", out var prior);
-                        if (records.TryGetValue(key, out var last) ? !replaces || prior.GetString() != last.Owner : replaces)
-                            throw new InvalidDataException($"Conflict in {owner} for {key}. Check the replaces field and file order.");
-                        if (entry.EnumerateObject().Count() != (replaces ? 2 : 1)) throw new JsonException();
-                        string preview;
-                        if (entry.TryGetProperty("value", out var value)) preview = value.GetRawText();
-                        else
-                        {
-                            var relative = entry.GetProperty("file").GetString() ?? "";
-                            var resource = folder;
-                            foreach (var part in relative.Split('/'))
-                            {
-                                resource = Path.Combine(resource, Name(part));
-                                if (File.GetAttributes(resource).HasFlag(FileAttributes.ReparsePoint)) throw new JsonException();
-                            }
-                            if (!File.Exists(resource) || new FileInfo(resource).Length == 0) throw new JsonException();
-                            preview = "File  ·  " + relative;
-                        }
-                        records[key] = new(key, owner, preview);
-                    }
-                }
-            }
-            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or IOException)
-            {
-                throw new InvalidDataException($"Check {Path.GetFileName(path)}. Expected a schema 1 pack with unique names and valid resources.");
-            }
-        }
-        if (records.Count == 0) throw new InvalidDataException("No packs found. Select a folder of JSON packs or clear it.");
-        return records.Values.OrderBy(r => r.Key).ToList();
+        return new(p.Platform, root, update, files.Keys.Order().Select(name =>
+            new Archive(name, updated.Contains(name) ? "Update" : "Base")).Concat(
+            patches.Keys.Order().Select(name => new Archive(name, "Patch"))).ToList());
     }
 }

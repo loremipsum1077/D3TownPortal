@@ -55,37 +55,6 @@ public sealed partial class MainWindow
         Footer(Button("Back", () => ShowPage(plan.QuickReview ? Step.Welcome : Step.Data)), install);
     }
 
-    async void Records()
-    {
-        try
-        {
-            var records = Catalog.Load(plan.Packs);
-            var filter = new TextBox { PlaceholderText = "Filter by category, ID or provider" };
-            var list = new ListBox { Height = 220 };
-            var preview = new TextBox { Height = 150, IsReadOnly = true, AcceptsReturn = true,
-                TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-            var visible = records;
-            void Refresh()
-            {
-                visible = records.Where(r => (r.Key + " " + r.Owner).Contains(filter.Text ?? "", StringComparison.OrdinalIgnoreCase)).ToList();
-                preview.Text = "";
-                list.ItemsSource = visible.Select(r => r.Key + "   ·   " + r.Owner).ToList();
-                if (visible.Count != 0) list.SelectedIndex = 0;
-            }
-            filter.TextChanged += (_, _) => Refresh();
-            list.SelectionChanged += (_, _) =>
-            {
-                if (list.SelectedIndex >= 0 && list.SelectedIndex < visible.Count) preview.Text = visible[list.SelectedIndex].Preview;
-            };
-            Refresh();
-            var window = new Window { Title = "Resolved records", Icon = PortalIcon(), Background = Ink(Ash), Width = 600, Height = 570,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(24),
-                    Child = Stack(12, Text("Custom records", 21, Ivory, true), filter, list, preview) } };
-            await window.ShowDialog(this);
-        }
-        catch (Exception e) { message.Text = e.Message; }
-    }
-
     void Simulate(bool walk) => Run("Running offline test…", async token =>
     {
         await setup.Verify(plan, token);

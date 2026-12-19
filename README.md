@@ -28,7 +28,7 @@ The current package is an unsigned development build. It does not contact a rele
 - **PC client** checks default Windows installation folders, the active 2.8.0.99920 manifest, storage configuration, indexes and archives. Skip if you have another version.
 - **Switch** accepts a prepared 2.7.7 `romfs` or its parent.
 - **PS4** accepts a merged folder or separate matching base and update folders. Browse suggests adjacent `-patch` and `-UPDATE` directories. The update takes precedence for overlapping archive names.
-- **Custom packs** work with or without console folders. Select a directory containing [schema 1 packs](PACKS.md). Use **View records** in the workspace to inspect the resolved values. Try [the examples](examples/packs) and search for `patrol`.
+- **Custom packs** work with or without console folders. Select a directory containing [schema 1 packs](PACKS.md). Use **Data Packs → View sources** to inspect the resolved values. Try [the examples](examples/packs) and search for `patrol`.
 
 Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. This checks the layout only. No extraction, retail launch or console host test runs during setup. The management instance uses synthetic data. It cannot consume custom packs yet.
 
@@ -40,8 +40,8 @@ After the first setup, TownPortal opens **Home**. The sidebar stays available as
 | --- | --- |
 | Home | **Recheck** verifies the installed server, local instance and selected sources. Both required checks can pass with no optional data. **Fix** opens the affected page. **Restore** runs instance setup again if the configuration is missing. |
 | Setup | Change or repair the installation without reselecting optional data. |
-| Data Sources | Save or clear the PC and console selections independently. |
-| Data Packs | Validate and save a folder, clear the selection or view the saved records. |
+| Data Sources | Save PC and console selections independently. Select a matching 2.7.7 `coretoc.dat` to enable record-level comparisons. |
+| Data Packs | Toggle packs, move higher priorities to the top and preview winning records, console archives and overrides before saving. |
 | Diagnostics | Run the checks again or copy a status summary without paths and error messages. |
 | Settings | Review the current mode and open the local settings folder. |
 

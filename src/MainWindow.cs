@@ -176,9 +176,10 @@ public sealed partial class MainWindow : Window
         Footer(Button("Save & exit", Close), actions);
     }
 
-    void Field(string label, string value, Action<string> set, bool file = false, Action<string>? picked = null)
+    void Field(string label, string value, Action<string> set, bool file = false, Action<string>? picked = null,
+        bool index = false)
     {
-        var input = new TextBox { Text = value, PlaceholderText = file ? "Choose an executable" : "Choose a folder",
+        var input = new TextBox { Text = value, PlaceholderText = index ? "Auto-detect coretoc.dat" : file ? "Choose an executable" : "Choose a folder",
             VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 40 };
         input.TextChanged += (_, _) => { var current = input.Text?.Trim() ?? ""; if (value != current)
             { value = current; set(current); if (plan.Page != Step.Home) Changed(); } };
@@ -186,9 +187,10 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                var path = file
+                var path = file || index
                     ? (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = label,
-                        FileTypeFilter = [new FilePickerFileType("D3Sanctuary") { Patterns = ["d3sanctuary.exe"] }] }))
+                        FileTypeFilter = [index ? new FilePickerFileType("Console index") { Patterns = ["coretoc.dat"] }
+                            : new FilePickerFileType("D3Sanctuary") { Patterns = ["d3sanctuary.exe"] }] }))
                         .FirstOrDefault()?.TryGetLocalPath()
                     : (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = label }))
                         .FirstOrDefault()?.TryGetLocalPath();

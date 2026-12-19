@@ -70,6 +70,44 @@ try
     console.Platform = "PS4";
     console.Update = PathOf("update");
     Expect(Sources.CheckData(console).Contains("1 base"), "split PS4 layout");
+    var index = PathOf("update/coretoc.dat");
+    using (var writer = new BinaryWriter(File.Create(index)))
+    {
+        writer.BaseStream.Position = 25 * 4;
+        writer.Write(2);
+        writer.BaseStream.Position = 844;
+        foreach (var id in new[] { 10, 20 })
+        {
+            writer.Write(25);
+            writer.Write(id);
+            writer.Write(id == 10 ? 0 : 13);
+        }
+        writer.Write("Grove Beetle\0Ash Moth\0"u8);
+    }
+    var priority = Directory.CreateDirectory(PathOf("priority")).FullName;
+    File.WriteAllText(Path.Combine(priority, "01.json"), """{"schema":1,"pack":"first","datasets":{"sno.25":{"10":{"value":1}}}}""");
+    File.WriteAllText(Path.Combine(priority, "02.json"), """{"schema":1,"pack":"second","datasets":{"sno.25":{"10":{"value":2}}}}""");
+    Fails(() => Catalog.Load(priority), "unmanaged conflicts require explicit approval");
+    console.Packs = priority;
+    console.PackOrder = [new("01.json", true), new("02.json", true)];
+    var view = SourceView.Inspect(console, Catalog.Resolve(console));
+    var match = view.Records(true, true, true).Single();
+    Expect(match.Detail.Contains("first  >  second  >  PS4 index") && match.Key == "sno.25/10", "custom and console priority chain");
+    Expect(view.Records(false, true, false).Single().Key == "sno.25/20", "unmodified console record");
+    Expect(view.Console!.Files.Any(a => a.Source == "Update"), "archive provenance");
+    console.PackOrder = [new("02.json", false), new("01.json", false)];
+    view = SourceView.Inspect(console, Catalog.Resolve(console));
+    Expect(view.Records(true, true, false).Count() == 2 && view.Custom.Winners.Count == 0, "disabled packs expose console records");
+    File.WriteAllText(Path.Combine(priority, "03.json"), "invalid");
+    Expect(Catalog.Resolve(console).Enabled == 0, "later additions start disabled");
+    var goodIndex = File.ReadAllBytes(index);
+    File.WriteAllText(index, "bad");
+    Fails(() => ConsoleIndex.Read(index), "invalid index rejected");
+    Expect(SourceView.Inspect(console, Catalog.Resolve(console)).Index.Count == 0, "no invented console matches");
+    File.WriteAllBytes(index, goodIndex);
+    var indexAt = Array.IndexOf(args, "--index");
+    if (indexAt >= 0)
+        Console.WriteLine($"Local index verified · {ConsoleIndex.Read(Path.GetFullPath(args[indexAt + 1])).Count} IDs");
     Fails(() => Processes.Decode("{}", "doctor", 0), "malformed management response");
     if (args.Contains("--pc") && Sources.FindPc() != "") Console.WriteLine(Sources.CheckPc(Sources.FindPc()));
     if (args.Contains("--developer"))
@@ -150,11 +188,51 @@ try
     Click("PS4");
     Click("Cancel");
     Expect(ui.Load().Platform == "None", "discard unsaved console draft");
+    Click("Data Sources");
+    Click("Console data");
+    Click("PS4");
+    var sourceFields = window.GetVisualDescendants().OfType<TextBox>().ToList();
+    sourceFields[0].Text = console.Base;
+    sourceFields[1].Text = console.Update;
+    sourceFields[2].Text = index;
+    Pump();
+    Click("Save source");
+    Wait(() => ui.Load().ConsoleIndex == index, "saved matching console index");
     Click("Data Packs");
-    window.GetVisualDescendants().OfType<TextBox>().Single().Text = Path.GetFullPath("examples/packs");
+    var examples = Directory.CreateDirectory(PathOf("sample packs"));
+    foreach (var example in Directory.GetFiles("examples/packs", "*.json"))
+        File.Copy(example, Path.Combine(examples.FullName, Path.GetFileName(example)));
+    File.WriteAllText(Path.Combine(examples.FullName, "03-garden.json"),
+        """{"schema":1,"pack":"garden","datasets":{"sno.25":{"10":{"value":{"health":42}}}}}""");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = examples.FullName;
+    Pump();
+    Click("Scan folder");
+    Capture("packs");
+    Click("View sources");
+    Wait(() => window.OwnedWindows.Count != 0, "preview opens");
+    var details = window.OwnedWindows.Single();
+    Pump();
+    using (var bitmap = details.CaptureRenderedFrame())
+        bitmap?.Save(Path.GetFullPath("build/providers.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    var search = details.GetVisualDescendants().OfType<TextBox>().Single(t => !t.IsReadOnly);
+    search.Text = "Ash Moth";
+    Pump();
+    Expect(details.GetVisualDescendants().OfType<TextBox>().Any(t => t.IsReadOnly && t.Text!.Contains("sno.25/20")), "search console record");
+    details.Close();
+    Pump();
+    window.GetVisualDescendants().OfType<Button>().Last(b => b.Content as string == "Up")
+        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Pump();
+    Click("Up");
+    Click("Save packs");
+    Wait(() => HasText("3 of 3 enabled  ·  9 records"), "pack status refresh");
+    Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "orchard", "saved order wins over default");
+    Click("Data Packs");
+    window.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.OnContent as string == "").IsChecked = false;
     Pump();
     Click("Save packs");
-    Wait(() => HasText("8 records verified"), "pack status refresh");
+    Wait(() => HasText("2 of 3 enabled  ·  3 records"), "disabled layer saved");
+    Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "summer", "disabled layer skipped");
     Click("Diagnostics");
     Wait(() => Find("Run checks") != null, "diagnostics");
     Click("Settings");

@@ -107,7 +107,7 @@ public sealed partial class MainWindow
             foreach (var platform in new[] { "None", "Switch", "PS4" })
                 choices.Children.Add(Button(platform, () =>
                 {
-                    if (draft.Platform != platform) { draft.Base = ""; draft.Update = ""; }
+                    if (draft.Platform != platform) { draft.Base = ""; draft.Update = ""; draft.ConsoleIndex = ""; }
                     draft.Platform = platform;
                     EditSources(draft);
                 }, draft.Platform == platform));
@@ -117,35 +117,25 @@ public sealed partial class MainWindow
                 Field(draft.Platform == "PS4" ? "PS4 base or merged folder" : "Switch romfs or parent folder",
                     draft.Base, value => draft.Base = value, picked: path =>
                     {
-                        if (draft.Platform == "PS4") { draft.Update = Sources.SuggestUpdate(path); EditSources(draft); }
+                        draft.ConsoleIndex = "";
+                        if (draft.Platform == "PS4") draft.Update = Sources.SuggestUpdate(path);
+                        EditSources(draft);
                     });
                 if (draft.Platform == "PS4")
                     Field("Separate update folder  ·  leave blank if merged", draft.Update, value => draft.Update = value);
+                Field("Matching console index  ·  optional", draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
             }
-            body.Children.Add(Text("Choose prepared 2.7.7 folders. Only the archive layout is checked. Select None to disconnect a source.", 14, Muted));
+            body.Children.Add(Text("Choose prepared 2.7.7 folders. Add the matching coretoc.dat to compare record IDs in Data Packs. Select None to disconnect.", 14, Muted));
         }
         Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save source", () =>
             SaveSource(draft, () =>
             {
                 if (!consoleTab) Sources.CheckPc(draft.Pc);
-                else if (draft.Platform != "None") Sources.CheckConsole(draft);
+                else if (draft.Platform != "None")
+                {
+                    Sources.CheckConsole(draft);
+                    if (draft.ConsoleIndex != "") ConsoleIndex.Read(draft.ConsoleIndex);
+                }
             }), true));
-    }
-
-    void EditPacks(Plan draft)
-    {
-        body.Children.Clear();
-        message.Text = "";
-        Heading("Optional data", "Data Packs", "Choose a folder of custom JSON packs. You can inspect the resolved records here. The server does not load them yet.");
-        Field("Pack folder", draft.Packs, value => draft.Packs = value);
-        body.Children.Add(Button("Clear selection", () => { draft.Packs = ""; EditPacks(draft); }));
-        if (plan.Packs != "")
-        {
-            body.Children.Add(Panel(Stack(7, Text("Saved folder", 15, Ivory, true), Text(plan.Packs, 14, Muted),
-                Button("View records", Records))));
-        }
-        body.Children.Add(Text("Packs load in filename order. Each override must name the previous provider. Clearing the selection leaves your files intact.", 14, Muted));
-        Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save packs", () =>
-            SaveSource(draft, () => { if (draft.Packs != "") Catalog.Load(draft.Packs); }), true));
     }
 }
