@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                 if (list.SelectedIndex >= 0 && list.SelectedIndex < visible.Count) preview.Text = visible[list.SelectedIndex].Preview;
             };
             Refresh();
-            var window = new Window { Title = "Resolved records", Background = Ink(Ash), Width = 600, Height = 570,
+            var window = new Window { Title = "Resolved records", Icon = PortalIcon(), Background = Ink(Ash), Width = 600, Height = 570,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new Border { Padding = new Thickness(24),
                     Child = Stack(12, Text("Custom records", 21, Ivory, true), filter, list, preview) } };
             await window.ShowDialog(this);

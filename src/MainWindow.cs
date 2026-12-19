@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
         this.setup = setup;
         plan = setup.Load();
         Title = "D3TownPortal";
+        Icon = PortalIcon();
         Width = 1000;
         Height = 728;
         MinWidth = 840;

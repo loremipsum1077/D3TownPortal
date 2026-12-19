@@ -83,41 +83,21 @@ static class Design
 
     static readonly Lazy<Bitmap> Portal = new(() =>
     {
-        using var stream = AssetLoader.Open(new Uri("avares://D3TownPortal/Assets/GothicPortal.png"));
-        return Bitmap.DecodeToWidth(stream, 512, BitmapInterpolationMode.HighQuality);
+        using var stream = AssetLoader.Open(new Uri("avares://D3TownPortal/Assets/Portal.png"));
+        return new Bitmap(stream);
     });
 
-    public static Border PortalArt()
+    public static WindowIcon PortalIcon() => new(Portal.Value);
+
+    public static Image PortalArt()
     {
         var image = new Image
         {
-            Source = Portal.Value, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Bottom,
-            MaxHeight = 232, IsHitTestVisible = false,
-            OpacityMask = new LinearGradientBrush
-            {
-                StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
-                GradientStops = new GradientStops
-                {
-                    new(Colors.Transparent, 0), new(Colors.Black, 0.16),
-                    new(Colors.Black, 0.83), new(Colors.Transparent, 1)
-                }
-            }
+            Source = Portal.Value, Stretch = Stretch.Uniform, MaxHeight = 112,
+            Margin = new Thickness(0, 8, 0, 22), Opacity = 0.85, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom
         };
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
-        // At short window heights the illustration narrows inside the rail.
-        return new Border
-        {
-            Child = image, HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            OpacityMask = new LinearGradientBrush
-            {
-                StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-                GradientStops = new GradientStops
-                {
-                    new(Colors.Transparent, 0), new(Colors.Black, 0.14),
-                    new(Colors.Black, 0.86), new(Colors.Transparent, 1)
-                }
-            }
-        };
+        return image;
     }
 }

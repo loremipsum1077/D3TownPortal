@@ -110,6 +110,7 @@ try
         Pump();
     }
     Capture("welcome");
+    Expect(window.Icon != null, "portal window icon");
     window.Width = window.MinWidth;
     window.Height = window.MinHeight;
     Capture("compact");
