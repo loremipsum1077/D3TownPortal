@@ -245,7 +245,7 @@ public sealed partial class MainWindow : Window
     void Data()
     {
         Heading("Setup guide   /   04", "Choose game data",
-            "Choose a console game folder, custom packs or both. Setup finds the index and prepares a local catalog.");
+            "Choose an already unpacked 2.7.7 game folder, custom packs or both. TownPortal never asks for keys.");
         var choices = Row(8);
         foreach (var platform in new[] { "None", "Switch", "PS4" })
             choices.Children.Add(Button(platform, () =>
@@ -257,7 +257,7 @@ public sealed partial class MainWindow : Window
             }, plan.Platform == platform));
         body.Children.Add(choices);
         if (plan.Platform != "None")
-            Field(plan.Platform == "PS4" ? "PS4 base or merged folder" : "Switch romfs or parent folder",
+            Field(plan.Platform == "PS4" ? "Unpacked PS4 game or parent folder" : "Unpacked Switch game or romfs folder",
                 plan.Base, v => plan.Base = v, picked: path =>
                 {
                     plan.ConsoleIndex = "";

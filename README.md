@@ -25,9 +25,11 @@ The current package is an unsigned development build. It does not contact a rele
 
 ## Optional sources
 
+Console users supply an already unpacked 2.7.7 game folder. Finish any required decryption and unpacking outside TownPortal. TownPortal never requests keys or unpacks console packages. Leave the game’s internal CPK archives in place. Custom packs work independently.
+
 - **PC client** checks default Windows installation folders, the active 2.8.0.99920 manifest, storage configuration, indexes and archives. Skip if you have another version.
 - **Switch** accepts a prepared 2.7.7 `romfs` or its parent.
-- **PS4** accepts a merged folder or separate matching base and update folders. Browse suggests adjacent `-patch` and `-UPDATE` directories. The update takes precedence for overlapping archive names.
+- **PS4** accepts a merged folder or separate matching base and update folders. You can select the parent if it contains a single CUSA title folder. Setup detects adjacent `-patch` and `-UPDATE` directories. The update takes precedence for overlapping archive names.
 - **Custom packs** work with or without console folders. Select a directory containing [schema 1 packs](PACKS.md). Use **Data Packs → View sources** to inspect the resolved values. Try [the examples](examples/packs) and search for `patrol`.
 
 ## Automatic preparation

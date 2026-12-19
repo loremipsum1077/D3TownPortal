@@ -48,10 +48,24 @@ public static class Sources
 
     static bool Nonempty(string file) => new FileInfo(file).Length > 0;
 
+    static string? GameRoot(string path, bool ps4)
+    {
+        static bool HasBase(string dir) => File.Exists(Path.Combine(dir, "CPKs", "Common.cpk"));
+        var direct = new[] { path, Path.Combine(path, "romfs"), Path.Combine(path, "game", "romfs") }
+            .FirstOrDefault(HasBase);
+        if (direct != null || !ps4) return direct;
+        var games = Directory.EnumerateDirectories(path, "CUSA*")
+            .Where(dir => Regex.IsMatch(Path.GetFileName(dir), @"^CUSA[0-9]{5}$", RegexOptions.IgnoreCase))
+            .Where(HasBase).Take(2).ToArray();
+        if (games.Length > 1)
+            throw new InvalidDataException("Several PS4 games found. Select the specific base game folder.");
+        return games.SingleOrDefault();
+    }
+
     public static string SuggestUpdate(string path)
     {
-        if (new[] { path, Path.Combine(path, "romfs"), Path.Combine(path, "game", "romfs") }
-            .Any(folder => File.Exists(Path.Combine(folder, "Update/CPKs/Patch2_7_7.cpk")))) return "";
+        path = Path.TrimEndingDirectorySeparator(path);
+        if (File.Exists(Path.Combine(GameRoot(path, false) ?? path, "Update/CPKs/Patch2_7_7.cpk"))) return "";
         return new[] { path + "-patch", path + "-UPDATE" }
             .FirstOrDefault(p => File.Exists(Path.Combine(p, "Update/CPKs/Patch2_7_7.cpk"))) ?? "";
     }
@@ -83,21 +97,21 @@ public static class Sources
     {
         if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
             throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
-        var root = new[] { p.Base, Path.Combine(p.Base, "romfs"), Path.Combine(p.Base, "game", "romfs") }
-            .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "CPKs", "Common.cpk")))
-            ?? throw new InvalidDataException("Choose the game folder containing CPKs, romfs or game/romfs.");
+        var root = GameRoot(p.Base, p.Platform == "PS4")
+            ?? throw new InvalidDataException("Select the unpacked 2.7.7 game folder containing CPKs or romfs. TownPortal cannot open game packages or key files.");
         var files = Archives(Path.Combine(root, "CPKs"));
         if (!files.ContainsKey("Common.cpk")) throw new InvalidDataException("Select the base folder containing CPKs/Common.cpk.");
         var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var update = root;
-        var separate = p.Platform == "PS4" ? (p.Update != "" ? p.Update : SuggestUpdate(p.Base)) : "";
+        var separate = p.Platform == "PS4" ? (p.Update != "" ? p.Update : SuggestUpdate(root)) : "";
         if (separate != "")
         {
             update = separate;
             if (!Path.IsPathFullyQualified(update) || Path.GetFullPath(update).Equals(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Clear the update field for an already merged folder.");
             static string Id(string folder) => Regex.Match(new DirectoryInfo(folder).Name.ToUpperInvariant(), @"CUSA\d{5}").Value;
-            if (Id(p.Base) != "" && Id(update) != "" && Id(p.Base) != Id(update))
+            var title = Id(root) == "" ? Id(p.Base) : Id(root);
+            if (title != "" && Id(update) != "" && title != Id(update))
                 throw new InvalidDataException("Choose the matching PS4 update. The folder title IDs differ.");
             foreach (var file in Archives(Path.Combine(update, "CPKs")))
             {

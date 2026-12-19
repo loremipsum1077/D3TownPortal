@@ -61,6 +61,14 @@ try
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, "fixture");
     }
+    var parent = new Plan { Platform = "PS4", Base = PathOf("unpacked") };
+    Fixture("unpacked/CUSA00242/CPKs/Common.cpk");
+    Fixture("unpacked/CUSA00242-patch/CPKs/Common.cpk");
+    Fixture("unpacked/CUSA00242-patch/Update/CPKs/Patch2_7_7.cpk");
+    Expect(Sources.InspectConsole(parent).Update == Path.Combine(parent.Base, "CUSA00242-patch"),
+        "unpacked parent finds PS4 base and matching update");
+    Fixture("unpacked/CUSA00433/CPKs/Common.cpk");
+    Fails(() => Sources.InspectConsole(parent), "multiple PS4 folders require explicit choice");
     Fixture("data/romfs/CPKs/Common.cpk");
     Fails(() => Sources.CheckData(console), "missing update");
     Fixture("data/romfs/Update/CPKs/Patch2_7_7.cpk");
