@@ -44,6 +44,17 @@ Under **Data Packs → View sources**, the **Archives** tab lists the selected c
 
 Use the exact key shown in the browser for matching. A synthetic example with group 25 and ID 10 is `"datasets": {"sno.25": {"10": {"value": {"health": 42}}}}`. Disabling its only provider reveals the console entry if that ID is indexed. Arbitrary custom names like `monsters/beetle` are separate keys. The manager never guesses matches from display names. An ID match does not guarantee payload compatibility.
 
+## Measure coverage
+
+Save your pack choices, then open **Data Coverage**. Use **Refresh** after changing files on disk. The percentage divides the number of distinct indexed IDs supplied by an enabled pack by the number of IDs in the selected index. Each ID counts once, regardless of how many packs define it. The dashboard measures record matches only. It cannot verify gameplay compatibility, archive contents or completeness of the reference.
+
+- **Replaced** shows exact ID matches and their winning packs.
+- **Still on console** shows indexed records that still depend on the selected console archives.
+- **Missing** appears in place of **Still on console** when no usable console source is selected. To assess a pack-only workspace, choose **None** under **Data Sources → Console data** and save a reference `coretoc.dat` without archives.
+- **Custom extras** are records outside the index. They cannot increase the percentage.
+
+Use **Remaining only** and **View** to inspect individual gaps by category. If the index declares more records than it lists, the unlisted count appears separately. There are no IDs to compare for those records. Missing or invalid enabled packs and unreadable indexes block the percentage until corrected.
+
 ## Pack format
 
 - All top-level JSON files are packs. Use unique pack names. Before a workspace order is saved, later filenames take precedence in case-sensitive filename order.

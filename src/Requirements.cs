@@ -50,7 +50,12 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         }
         token.ThrowIfCancellationRequested();
         var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
-        var console = Requirement.Inspect("Console data", () => Sources.CheckConsole(plan), plan.Platform != "None");
+        var console = Requirement.Inspect("Console data", () =>
+        {
+            if (plan.Platform != "None") return Sources.CheckConsole(plan);
+            if (!File.Exists(plan.ConsoleIndex)) throw new InvalidDataException("Reference index missing. Select coretoc.dat again.");
+            return "Reference index only  ·  No console archives";
+        }, plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
         var packs = Requirement.Inspect("Custom packs", () =>
         {

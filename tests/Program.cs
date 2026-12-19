@@ -95,19 +95,48 @@ try
     Expect(match.Detail.Contains("first  >  second  >  PS4 index") && match.Key == "sno.25/10", "custom and console priority chain");
     Expect(view.Records(false, true, false).Single().Key == "sno.25/20", "unmodified console record");
     Expect(view.Console!.Files.Any(a => a.Source == "Update"), "archive provenance");
+    var coverage = CoverageReport.Inspect(console);
+    Expect(coverage.Measured && coverage.Total == 2 && coverage.Percentage == "50%" &&
+        coverage.Replaced == 1 && coverage.Remaining == 1 && coverage.Missing == 0, "overlapping enabled packs count once");
+    Expect(coverage.Groups.Single().Name == "Monster" && coverage.Groups.Single().Remaining == 1, "category coverage");
+    var reference = console.Copy();
+    reference.Platform = "None";
+    reference.ConsoleIndex = index;
+    coverage = CoverageReport.Inspect(reference);
+    Expect(coverage.Missing == 1 && coverage.View.Records(false, true, false).Single().Provider == "Missing",
+        "index without console archives identifies missing IDs");
+    Expect(CoverageReport.Percent(1, 215319) == "<0.1%" && CoverageReport.Percent(215318, 215319) == ">99.9%",
+        "small and near-complete percentages stay distinct");
+    reference.PackOrder = [new("lost.json", true)];
+    Expect(!CoverageReport.Inspect(reference).Measured && CoverageReport.Inspect(reference).PackErrors.Count == 1,
+        "missing enabled pack blocks misleading coverage");
     console.PackOrder = [new("02.json", false), new("01.json", false)];
     view = SourceView.Inspect(console, Catalog.Resolve(console));
     Expect(view.Records(true, true, false).Count() == 2 && view.Custom.Winners.Count == 0, "disabled packs expose console records");
+    Expect(CoverageReport.Inspect(console).Percentage == "0%", "disabled packs are excluded");
     File.WriteAllText(Path.Combine(priority, "03.json"), "invalid");
     Expect(Catalog.Resolve(console).Enabled == 0, "later additions start disabled");
     var goodIndex = File.ReadAllBytes(index);
     File.WriteAllText(index, "bad");
     Fails(() => ConsoleIndex.Read(index), "invalid index rejected");
     Expect(SourceView.Inspect(console, Catalog.Resolve(console)).Index.Count == 0, "no invented console matches");
+    Expect(CoverageReport.Inspect(console).Percentage == "Unknown", "no percentage for unreadable index");
+    File.WriteAllBytes(index, goodIndex);
+    using (var partial = File.OpenWrite(index))
+    {
+        partial.Position = (140 + 25) * 4;
+        partial.Write(BitConverter.GetBytes(5));
+    }
+    coverage = CoverageReport.Inspect(console);
+    Expect(coverage.Unlisted == 3 && coverage.Total == 2, "unlisted IDs stay out of denominator");
     File.WriteAllBytes(index, goodIndex);
     var indexAt = Array.IndexOf(args, "--index");
     if (indexAt >= 0)
-        Console.WriteLine($"Local index verified · {ConsoleIndex.Read(Path.GetFullPath(args[indexAt + 1])).Count} IDs");
+    {
+        var local = CoverageReport.Inspect(new Plan { ConsoleIndex = Path.GetFullPath(args[indexAt + 1]) });
+        Expect(local.Measured && local.Groups.Sum(g => g.Total) == local.Total && local.Missing == local.Total,
+            $"local index coverage · {local.Total} IDs across {local.Groups.Count} groups");
+    }
     Fails(() => Processes.Decode("{}", "doctor", 0), "malformed management response");
     if (args.Contains("--pc") && Sources.FindPc() != "") Console.WriteLine(Sources.CheckPc(Sources.FindPc()));
     if (args.Contains("--developer"))
@@ -182,6 +211,8 @@ try
     Click("Finish setup");
     Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
     Capture("dashboard");
+    Click("Data Coverage");
+    Wait(() => Find("Choose index") != null && HasText("Coverage unavailable"), "no index guidance");
     Expect(Find("Developer tools") == null && Find("Start synthetic") == null, "simple mode hides tools");
     Click("Data Sources");
     Click("Console data");
@@ -227,6 +258,19 @@ try
     Click("Save packs");
     Wait(() => HasText("3 of 3 enabled  ·  9 records"), "pack status refresh");
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "orchard", "saved order wins over default");
+    Click("Data Coverage");
+    Wait(() => HasText("50% replaced") && HasText("Still on console") && HasText("8"), "extras excluded from replacement percentage");
+    Capture("coverage");
+    Click("View");
+    Wait(() => window.OwnedWindows.Count == 1, "coverage drill-down");
+    var remainingWindow = window.OwnedWindows.Single();
+    Pump();
+    Expect(remainingWindow.GetVisualDescendants().OfType<TextBox>().Any(t => t.IsReadOnly && t.Text!.Contains("Ash Moth")),
+        "category details show remaining record");
+    remainingWindow.Close();
+    Pump();
+    Click("Refresh");
+    Wait(() => HasText("50% replaced"), "refresh coverage");
     Click("Data Packs");
     window.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.OnContent as string == "").IsChecked = false;
     Pump();
@@ -276,6 +320,60 @@ try
     window.Width = window.MinWidth;
     window.Height = window.MinHeight;
     Capture("workspace-small");
+    window.Close();
+
+    // Exercise the reference-only workflow with full, partial and empty categories.
+    var standalone = ui.Load();
+    standalone.Platform = "None";
+    standalone.ConsoleIndex = index;
+    standalone.Packs = Directory.CreateDirectory(PathOf("coverage packs")).FullName;
+    standalone.PackOrder = [];
+    using (var writer = new BinaryWriter(File.Create(index)))
+    {
+        var offset = 0;
+        foreach (var (group, count) in new[] { (3, 2), (25, 6), (52, 2) })
+        {
+            writer.BaseStream.Position = group * 4;
+            writer.Write(count);
+            writer.BaseStream.Position = (70 + group) * 4;
+            writer.Write(offset);
+            writer.BaseStream.Position = 844 + offset;
+            for (int id = 1; id <= count; id++)
+            {
+                writer.Write(group);
+                writer.Write(id);
+                writer.Write(0);
+            }
+            writer.Write("Example\0"u8);
+            offset += count * 12 + 8;
+        }
+    }
+    File.WriteAllText(Path.Combine(standalone.Packs, "garden.json"), """
+        {"schema":1,"pack":"garden","datasets":{
+            "sno.25":{"1":{"value":1},"2":{"value":2},"3":{"value":3}},
+            "sno.52":{"1":{"value":1},"2":{"value":2}},
+            "garden":{"tree":{"value":1}}
+        }}
+        """);
+    ui.Save(standalone);
+    window = new MainWindow(ui);
+    window.Show();
+    Click("Data Coverage");
+    Wait(() => HasText("50% replaced") && HasText("100%") && HasText("0%"), "mixed category coverage");
+    Capture("coverage-gaps");
+    var gapFilter = window.GetVisualDescendants().OfType<CheckBox>().Single();
+    gapFilter.IsChecked = true;
+    Pump();
+    Expect(!HasText("Treasure class") && HasText("AI behavior"), "remaining-only filter");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = "sno.25";
+    Pump();
+    Expect(!HasText("AI behavior") && HasText("Monster"), "category ID filter");
+    Click("View");
+    Wait(() => window.OwnedWindows.Count == 1, "missing record details");
+    var gaps = window.OwnedWindows.Single();
+    Pump();
+    Expect(gaps.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 3, "only missing records for selected category");
+    gaps.Close();
     window.Close();
 }
 finally { temp.Delete(true); }

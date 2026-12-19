@@ -106,6 +106,8 @@ public sealed partial class MainWindow : Window
         if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
         sidebarBottom.Children.Add(Text("Development build   /   0.1", 12, Muted));
         body.Children.Clear();
+        body.Spacing = step == Step.Home && section == Section.Coverage ? 8 : 13;
+        body.Margin = step == Step.Home && section == Section.Coverage ? new Thickness(0, 0, 14, 0) : default;
         footer.Children.Clear();
         scroll.Offset = default;
         if (step == Step.Home)

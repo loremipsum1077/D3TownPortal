@@ -42,6 +42,7 @@ After the first setup, TownPortal opens **Home**. The sidebar stays available as
 | Setup | Change or repair the installation without reselecting optional data. |
 | Data Sources | Save PC and console selections independently. Select a matching 2.7.7 `coretoc.dat` to enable record-level comparisons. |
 | Data Packs | Toggle packs, move higher priorities to the top and preview winning records, console archives and overrides before saving. |
+| Data Coverage | Compare enabled packs with your console index. Filter by category, review remaining IDs and inspect the winning provider for each replacement. |
 | Diagnostics | Run the checks again or copy a status summary without paths and error messages. |
 | Settings | Review the current mode and open the local settings folder. |
 

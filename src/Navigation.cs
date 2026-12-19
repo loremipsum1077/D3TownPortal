@@ -10,7 +10,7 @@ namespace TownPortal;
 
 public sealed partial class MainWindow
 {
-    enum Section { Home, Setup, Sources, Packs, Diagnostics, Developer, Settings }
+    enum Section { Home, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
     Section section;
     bool consoleTab;
 
@@ -70,6 +70,7 @@ public sealed partial class MainWindow
         Link(Section.Setup, "Setup");
         Link(Section.Sources, "Data Sources");
         Link(Section.Packs, "Data Packs");
+        Link(Section.Coverage, "Data Coverage");
         Link(Section.Diagnostics, "Diagnostics");
         if (plan.Advanced) Link(Section.Developer, "Developer tools");
         Link(Section.Settings, "Settings");
@@ -82,6 +83,7 @@ public sealed partial class MainWindow
             case Section.Setup: ManageInstallation(plan.Copy()); break;
             case Section.Sources: EditSources(plan.Copy()); break;
             case Section.Packs: EditPacks(plan.Copy()); break;
+            case Section.Coverage: LoadCoverage(); break;
             case Section.Settings:
                 Heading("Preferences", "Settings", "These choices are saved for your Windows user.");
                 body.Children.Add(Panel(Stack(8, Text("Advanced mode", 16, Ivory, true),

@@ -68,9 +68,11 @@ public static class Catalog
                         foreach (var part in relative.Split('/'))
                         {
                             resource = Path.Combine(resource, Name(part));
+                                if (!Path.Exists(resource)) throw new InvalidDataException($"{key} needs the missing file {relative}.");
                             if (File.GetAttributes(resource).HasFlag(FileAttributes.ReparsePoint)) throw new JsonException();
                         }
-                        if (!File.Exists(resource) || new FileInfo(resource).Length == 0) throw new JsonException();
+                            if (!File.Exists(resource) || new FileInfo(resource).Length == 0)
+                                throw new InvalidDataException($"{key} needs a nonempty file at {relative}.");
                         preview = "File  ·  " + relative;
                     }
                     records[key] = new(key, owner, preview, replacement);

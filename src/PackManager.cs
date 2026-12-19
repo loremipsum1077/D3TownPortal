@@ -73,7 +73,7 @@ public sealed partial class MainWindow
                     rows.Children.Insert(0, Text($"Shared records: {result.Overrides}. Saving uses this order even if a pack declares a different override.", 13, Amber));
                 if (layers.Count == 0)
                     rows.Children.Add(Text("Browse for a folder of JSON packs, or view the console sources on their own.", 14, Muted));
-                preview.IsEnabled = layers.Count > 0 || draft.Platform != "None";
+                preview.IsEnabled = layers.Count > 0 || draft.Platform != "None" || draft.ConsoleIndex != "";
                 save.IsEnabled = true;
             }
             catch (InvalidDataException ex)
@@ -135,7 +135,7 @@ public sealed partial class MainWindow
         }, () => ShowSources(view!));
     }
 
-    async void ShowSources(SourceView view)
+    async void ShowSources(SourceView view, string? coverageTab = null, int? group = null)
     {
         try
         {
@@ -148,7 +148,9 @@ public sealed partial class MainWindow
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             var tabs = Row(6);
             var count = Text("", 13, Muted);
-            var mode = view.Index.Count == 0 && view.Custom.Winners.Count == 0 ? "Archives" : "All";
+            var mode = coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 ? "Archives" : "All");
+            var remaining = view.Console == null ? "Missing" : "Console";
+            var prefix = group.HasValue ? $"sno.{group}/" : "";
             var page = 0;
             const int size = 100;
             var visible = new List<SourceRecord>();
@@ -170,7 +172,9 @@ public sealed partial class MainWindow
                                     "Archive present. Contents are not inspected.", false, false);
                     yield break;
                 }
-                foreach (var row in view.Records(mode != "Console", mode is "All" or "Console", mode == "Overrides", term))
+                bool? indexed = coverageTab == null ? null : mode != "Extras";
+                foreach (var row in view.Records(mode != remaining, mode == "All" || mode == remaining,
+                    mode == "Overrides", term, prefix, indexed))
                     yield return row;
             }
 
@@ -200,12 +204,14 @@ public sealed partial class MainWindow
                 mode = value;
                 page = 0;
                 tabs.Children.Clear();
-                foreach (var tab in new[] { "All", "Packs", "Console", "Overrides", "Archives" })
+                string[] options = coverageTab == null ? ["All", "Packs", remaining, "Overrides", "Archives"]
+                    : group.HasValue ? ["All", remaining, "Replaced"] : ["All", remaining, "Replaced", "Extras"];
+                foreach (var tab in options)
                 {
                     var button = Button(tab, () => SelectMode(tab), tab == mode);
                     button.IsEnabled = tab switch
                     {
-                        "Console" => view.Index.Count > 0, "Archives" => view.Console != null,
+                        "Console" or "Missing" => view.Index.Count > 0, "Archives" => view.Console != null,
                         "Packs" or "Overrides" => view.Custom.Winners.Count > 0, _ => true
                     };
                     tabs.Children.Add(button);
@@ -216,7 +222,8 @@ public sealed partial class MainWindow
             list.SelectionChanged += (_, _) => Selection();
             SelectMode(mode);
             var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-            grid.Children.Add(Stack(9, Text("Source preview", 22, Gold, true),
+            grid.Children.Add(Stack(9, Text(group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
+                : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
                 Text(view.Notice, 14, Muted), Text("Projected sources only. The server does not load these packs yet.", 13, Muted),
                 tabs, filter, new Border { Height = 2 }));
             Grid.SetRow(list, 1);

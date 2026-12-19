@@ -123,17 +123,20 @@ public sealed partial class MainWindow
                     });
                 if (draft.Platform == "PS4")
                     Field("Separate update folder  ·  leave blank if merged", draft.Update, value => draft.Update = value);
-                Field("Matching console index  ·  optional", draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
             }
-            body.Children.Add(Text("Choose prepared 2.7.7 folders. Add the matching coretoc.dat to compare record IDs in Data Packs. Select None to disconnect.", 14, Muted));
+            Field(draft.Platform == "None" ? "Reference index  ·  optional" : "Matching console index  ·  optional",
+                draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
+            body.Children.Add(Text(draft.Platform == "None"
+                ? "Choose a 2.7.7 coretoc.dat to measure pack coverage without console archives. Clear the field to remove the reference."
+                : "Use prepared 2.7.7 folders and their matching coretoc.dat. The index lets Data Coverage compare individual records.", 14, Muted));
         }
         Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save source", () =>
             SaveSource(draft, () =>
             {
                 if (!consoleTab) Sources.CheckPc(draft.Pc);
-                else if (draft.Platform != "None")
+                else
                 {
-                    Sources.CheckConsole(draft);
+                    if (draft.Platform != "None") Sources.CheckConsole(draft);
                     if (draft.ConsoleIndex != "") ConsoleIndex.Read(draft.ConsoleIndex);
                 }
             }), true));
