@@ -135,7 +135,20 @@ public sealed partial class MainWindow
         }, () => ShowSources(view!));
     }
 
-    async void ShowSources(SourceView view, string? coverageTab = null, int? group = null)
+    void BrowseGame()
+    {
+        GameCatalog? catalog = null;
+        SourceView? view = null;
+        Run("Opening prepared game files…", token => Task.Run(() =>
+        {
+            catalog = GameCatalog.Read(new Preparation(setup.Home).Folder, plan);
+            var coverage = CoverageReport.Inspect(plan, token);
+            view = coverage.PackErrors.Count == 0 ? coverage.View :
+                coverage.View with { Notice = "Fix the enabled packs to see custom providers." };
+        }, token), () => ShowSources(view!, game: catalog));
+    }
+
+    async void ShowSources(SourceView view, string? coverageTab = null, int? group = null, GameCatalog? game = null)
     {
         try
         {
@@ -148,7 +161,7 @@ public sealed partial class MainWindow
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             var tabs = Row(6);
             var count = Text("", 13, Muted);
-            var mode = coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 ? "Archives" : "All");
+            var mode = game != null ? "Files" : coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 ? "Archives" : "All");
             var remaining = view.Console == null ? "Missing" : "Console";
             var prefix = group.HasValue ? $"sno.{group}/" : "";
             var page = 0;
@@ -163,13 +176,18 @@ public sealed partial class MainWindow
             {
                 var term = filter.Text?.Trim() ?? "";
                 bool Contains(string text) => text.Contains(term, StringComparison.OrdinalIgnoreCase);
+                if (mode == "Files" && game != null)
+                {
+                    foreach (var record in game.Search(term, view.Custom)) yield return record;
+                    yield break;
+                }
                 if (mode == "Archives")
                 {
                     if (view.Console != null)
                         foreach (var archive in view.Console.Files)
                             if (Contains(archive.File) || Contains(archive.Source))
                                 yield return new(archive.File, view.Console.Platform, archive.Source,
-                                    "Archive present. Contents are not inspected.", false, false);
+                                    "Game archive. Browse prepared files from Home.", false, false);
                     yield break;
                 }
                 bool? indexed = coverageTab == null ? null : mode != "Extras";
@@ -204,7 +222,7 @@ public sealed partial class MainWindow
                 mode = value;
                 page = 0;
                 tabs.Children.Clear();
-                string[] options = coverageTab == null ? ["All", "Packs", remaining, "Overrides", "Archives"]
+                string[] options = game != null ? ["Files", "Archives", "All", "Packs", "Overrides"] : coverageTab == null ? ["All", "Packs", remaining, "Overrides", "Archives"]
                     : group.HasValue ? ["All", remaining, "Replaced"] : ["All", remaining, "Replaced", "Extras"];
                 foreach (var tab in options)
                 {
@@ -222,9 +240,11 @@ public sealed partial class MainWindow
             list.SelectionChanged += (_, _) => Selection();
             SelectMode(mode);
             var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-            grid.Children.Add(Stack(9, Text(group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
+            grid.Children.Add(Stack(9, Text(game != null ? "Prepared game files" : group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
                 : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
-                Text(view.Notice, 14, Muted), Text("Projected sources only. The server does not load these packs yet.", 13, Muted),
+                Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Values.Count(f => f.Gzip != null):N0} definitions built", 14, Muted),
+                Text(game == null ? "Projected sources only. The server does not load these packs yet."
+                    : "Archive searches show file names. Only loose gameplay definitions include record data.", 13, Muted),
                 tabs, filter, new Border { Height = 2 }));
             Grid.SetRow(list, 1);
             grid.Children.Add(list);

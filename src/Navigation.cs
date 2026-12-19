@@ -170,7 +170,8 @@ public sealed partial class MainWindow
                 new Preparation(setup.Home).Run(plan, reporter, token, checks.ConsoleData.Passed, checks.Packs.Passed),
                 token), () => Navigate(Section.Home));
         }, true);
-        Footer(checks.NeedsPreparation ? prepare : Text($"Last checked at {DateTime.Now:t}", 13, Muted),
+        Footer(checks.NeedsPreparation ? prepare : checks.ConsoleData.Passed && plan.Platform != "None"
+                ? Button("Browse game files", BrowseGame) : Text($"Last checked at {DateTime.Now:t}", 13, Muted),
             Button("Recheck", () => Navigate(Section.Home), true));
     }
 

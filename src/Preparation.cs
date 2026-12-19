@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -20,21 +21,60 @@ public sealed class Preparation(string home)
         return new { file.FullName, file.Length, Modified = file.LastWriteTimeUtc.Ticks };
     }
 
-    public static byte[] ConsoleData(Plan plan, out string detail)
+    // Gameplay definitions already supplied as ordinary files can be built
+    // directly into the local catalog. Keep large media categories linked.
+    static object BuildDefinition(string key, string path, CancellationToken token)
+    {
+        var info = new FileInfo(path);
+        var group = int.Parse(key.AsSpan(4, key.IndexOf('/') - 4));
+        byte[]? payload = null;
+        if (group is 1 or 2 or 3 or 4 or 10 or 15 or 17 or 20 or 21 or 22 or 24 or 25 or 28 or 29
+            or 31 or 33 or 34 or 39 or 43 or 48 or 49 or 51 or 52 or 56 or 58 or 64)
+        {
+            using var input = info.OpenRead();
+            using var packed = new MemoryStream();
+            using (var stream = new GZipStream(packed, CompressionLevel.Fastest, true))
+            {
+                var buffer = new byte[32768];
+                int n;
+                while ((n = input.Read(buffer)) != 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                    stream.Write(buffer, 0, n);
+                }
+            }
+            payload = packed.ToArray();
+        }
+        return new { info.FullName, info.Length, Modified = info.LastWriteTimeUtc.Ticks, Gzip = payload };
+    }
+
+    public static byte[] ConsoleData(Plan plan, out string detail, CancellationToken token = default)
     {
         var inventory = plan.Platform == "None" ? null : Sources.InspectConsole(plan);
         var path = plan.ConsoleIndex != "" ? plan.ConsoleIndex : inventory?.FindIndex() ?? "";
         Dictionary<int, int> unlisted = [];
         Dictionary<string, string> records = path == "" ? [] : ConsoleIndex.Read(path, out unlisted);
-        var archives = inventory?.Files.Select(a => new
+        var archives = new List<object>();
+        long entries = 0;
+        Dictionary<string, string> definitions = [];
+        if (inventory != null)
         {
-            a.Source,
-            File = Stamp(Path.Combine(a.Source == "Base" ? inventory.Root : inventory.Update,
-                a.Source == "Patch" ? "Update/CPKs" : "CPKs", a.File))
-        }).ToArray();
-        detail = inventory == null ? "Reference only" : $"{inventory.Platform}  ·  {archives!.Length} archives";
-        detail += records.Count == 0 ? "  ·  No index found" : $"  ·  {records.Count:N0} indexed records";
-        return JsonSerializer.SerializeToUtf8Bytes(new { Schema = 1, plan.Platform, Archives = archives,
+            foreach (var archive in inventory.Files)
+            {
+                token.ThrowIfCancellationRequested();
+                var file = GameFiles.Location(inventory, archive);
+                var names = GameFiles.DirectoryNames(file, token);
+                entries += names.Length;
+                if (entries > 4_000_000) throw new InvalidDataException("Too many files in this game folder.");
+                archives.Add(new { archive.Source, File = Stamp(file), Names = names });
+            }
+            definitions = GameFiles.Definitions(inventory, token);
+        }
+        detail = inventory == null ? "Reference only" : $"{inventory.Platform}  ·  {entries:N0} file entries  ·  {definitions.Count:N0} loose definitions";
+        detail += records.Count == 0 ? "  ·  No ID index" : $"  ·  {records.Count:N0} indexed records";
+        token.ThrowIfCancellationRequested();
+        return JsonSerializer.SerializeToUtf8Bytes(new { Schema = 2, plan.Platform, Selected = inventory?.Selected, Archives = archives,
+            Definitions = definitions.ToDictionary(d => d.Key, d => BuildDefinition(d.Key, d.Value, token)),
             Index = path, Records = records, Unlisted = unlisted });
     }
 
@@ -59,8 +99,8 @@ public sealed class Preparation(string home)
         token.ThrowIfCancellationRequested();
         if (console && (plan.Platform != "None" || plan.ConsoleIndex != ""))
         {
-            progress.Report("Finding archives and indexing console records…");
-            Publish(ConsoleFile, ConsoleData(plan, out _), token);
+            progress.Report("Building the game file list and indexing loose definitions…");
+            Publish(ConsoleFile, ConsoleData(plan, out _, token), token);
         }
         token.ThrowIfCancellationRequested();
         if (packs && plan.Packs != "")

@@ -60,7 +60,7 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
             return detail + "  ·  Needs preparation";
         }
         var console = Requirement.Inspect("Console data", () =>
-            Status(Preparation.ConsoleFile, Preparation.ConsoleData(plan, out var detail), detail),
+            Status(Preparation.ConsoleFile, Preparation.ConsoleData(plan, out var detail, token), detail),
             plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
         var packs = Requirement.Inspect("Custom packs", () =>

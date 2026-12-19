@@ -105,7 +105,7 @@ public sealed partial class MainWindow
         }
         else
         {
-            var choices = Row(8);
+            var choices = Row(8, Button("Choose game folder…", () => ChooseGame(draft, false), true));
             foreach (var platform in new[] { "None", "Switch", "PS4" })
                 choices.Children.Add(Button(platform, () =>
                 {
@@ -130,7 +130,7 @@ public sealed partial class MainWindow
                 draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
             body.Children.Add(Text(draft.Platform == "None"
                 ? "Choose a 2.7.7 coretoc.dat to measure pack coverage without console archives. Clear the field to remove the reference."
-                : "Unpack your 2.7.7 game before setup. No keys are needed here. We look for the index automatically and list archives even if it’s missing.", 14, Muted));
+                : "Unpack your 2.7.7 game before setup. No keys are needed here. We look for the index automatically and build a searchable file list even if it’s missing.", 14, Muted));
         }
         Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save source", () =>
             SaveSource(draft), true));

@@ -59,7 +59,22 @@ try
     {
         var file = PathOf(name);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, "fixture");
+        using var writer = new BinaryWriter(File.Create(file));
+        var nameBytes = "Monster\\Grove.mon\0"u8.ToArray();
+        writer.Write(0xA1B2C3D4u);
+        writer.Write(7);
+        writer.Write(100L);
+        writer.Write(8);
+        writer.Write(1);
+        writer.Write(0);
+        writer.Write(84 + nameBytes.Length);
+        writer.BaseStream.Position = 60;
+        writer.Write(65536);
+        writer.Write(16384);
+        writer.BaseStream.Position = 80;
+        writer.Write(0);
+        writer.Write(nameBytes);
+        writer.Write(new byte[100]);
     }
     var parent = new Plan { Platform = "PS4", Base = PathOf("unpacked") };
     Fixture("unpacked/CUSA00242/CPKs/Common.cpk");
@@ -67,11 +82,17 @@ try
     Fixture("unpacked/CUSA00242-patch/Update/CPKs/Patch2_7_7.cpk");
     Expect(Sources.InspectConsole(parent).Update == Path.Combine(parent.Base, "CUSA00242-patch"),
         "unpacked parent finds PS4 base and matching update");
+    Expect(Sources.DetectPlatform(parent.Base) == "PS4", "automatic PS4 selection");
     Fixture("unpacked/CUSA00433/CPKs/Common.cpk");
     Fails(() => Sources.InspectConsole(parent), "multiple PS4 folders require explicit choice");
     Fixture("data/romfs/CPKs/Common.cpk");
     Fails(() => Sources.CheckData(console), "missing update");
     Fixture("data/romfs/Update/CPKs/Patch2_7_7.cpk");
+    Expect(Sources.DetectPlatform(console.Base) == "Switch", "automatic Switch selection");
+    var noIndex = Preparation.ConsoleData(console, out var noIndexSummary);
+    Expect(noIndexSummary.Contains("2 file entries") && noIndexSummary.Contains("No ID index"), "Switch files without external index");
+    File.WriteAllText(PathOf("invalid.cpk"), "invalid");
+    Fails(() => GameFiles.DirectoryNames(PathOf("invalid.cpk"), token), "invalid game directory rejected");
     Expect(Sources.CheckData(console).Contains("Switch"), "Switch layout");
     Fixture("update/CPKs/Common.cpk");
     Fixture("update/Update/CPKs/Patch2_7_7.cpk");
@@ -98,6 +119,14 @@ try
     Fails(() => Catalog.Load(priority), "unmanaged conflicts require explicit approval");
     console.Packs = priority;
     console.PackOrder = [new("01.json", true), new("02.json", true)];
+    var loose = Directory.CreateDirectory(PathOf("data/metadata/Monster"));
+    using (var writer = new BinaryWriter(File.Create(Path.Combine(loose.FullName, "Grove.mon"))))
+    {
+        writer.Write(0xDEADBEEFu);
+        writer.BaseStream.Position = 16;
+        writer.Write(10);
+        writer.Write(123);
+    }
     var prep = new Preparation(PathOf("prepared-test"));
     prep.Run(console, events, token);
     var preparedConsole = Path.Combine(prep.Folder, Preparation.ConsoleFile);
@@ -107,6 +136,22 @@ try
         var winner = json.RootElement.GetProperty("Records").EnumerateArray().Single();
         Expect(winner.GetProperty("Owner").GetString() == "first" && winner.GetProperty("Value").GetInt32() == 1,
             "prepared catalog stores only winning values");
+    }
+    using (var game = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(preparedConsole)))
+    {
+        Expect(game.RootElement.GetProperty("Archives")[0].GetProperty("Names")[0].GetString() == "Monster/Grove.mon",
+            "archive file directory built from folder");
+        Expect(game.RootElement.GetProperty("Definitions").GetProperty("sno.25/10").GetProperty("Length").GetInt64() == 24,
+            "loose definition indexed by embedded ID");
+    }
+    var savedGame = GameCatalog.Read(prep.Folder, console);
+    using (var compressed = new MemoryStream(savedGame.Definitions["sno.25/10"].Gzip!))
+    using (var stream = new System.IO.Compression.GZipStream(compressed, System.IO.Compression.CompressionMode.Decompress))
+    using (var restored = new MemoryStream())
+    {
+        stream.CopyTo(restored);
+        Expect(restored.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(loose.FullName, "Grove.mon"))),
+            "built monster definition round-trips including its payload");
     }
     var before = File.GetLastWriteTimeUtc(preparedConsole);
     var invalid = console.Copy();
@@ -169,7 +214,7 @@ try
         var ps4 = new Plan { Platform = "PS4", Base = Path.GetFullPath(args[ps4At + 1]) };
         var bytes = Preparation.ConsoleData(ps4, out var detail);
         using var snapshot = System.Text.Json.JsonDocument.Parse(bytes);
-        Expect(snapshot.RootElement.GetProperty("Records").EnumerateObject().Any(), $"{detail} · {bytes.Length:N0} bytes");
+        Expect(snapshot.RootElement.GetProperty("Archives").GetArrayLength() > 0, $"{detail} · {bytes.Length:N0} bytes");
     }
     var indexAt = Array.IndexOf(args, "--index");
     if (indexAt >= 0)
@@ -271,6 +316,18 @@ try
     Click("Save source");
     Wait(() => ui.Load().ConsoleIndex == index, "saved matching console index");
     Wait(() => Find("Recheck") != null, "automatic console preparation");
+    Click("Browse game files");
+    Wait(() => window.OwnedWindows.Count == 1, "prepared file browser opens");
+    var gameBrowser = window.OwnedWindows.Single();
+    Pump();
+    gameBrowser.GetVisualDescendants().OfType<TextBox>().Single(t => !t.IsReadOnly).Text = "monster/";
+    Pump();
+    Expect(gameBrowser.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 2,
+        "game file search preserves both archive providers");
+    using (var bitmap = gameBrowser.CaptureRenderedFrame())
+        bitmap?.Save(Path.GetFullPath("build/game-files.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    gameBrowser.Close();
+    Pump();
     File.WriteAllText(Path.Combine(new Preparation(ui.Home).Folder, Preparation.ConsoleFile), "corrupt");
     Click("Recheck");
     Wait(() => Find("Prepare data") != null, "damaged catalog prompts repair");

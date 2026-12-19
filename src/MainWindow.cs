@@ -242,11 +242,38 @@ public sealed partial class MainWindow : Window
             Check(() => Sources.CheckPc(plan.Pc), Step.Data), true));
     }
 
+    async void ChooseGame(Plan draft, bool wizard)
+    {
+        try
+        {
+            var folder = (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                { Title = "Choose your unpacked Switch or PS4 game" })).FirstOrDefault()?.TryGetLocalPath();
+            if (folder == null) return;
+            var platform = Sources.DetectPlatform(folder);
+            draft.Platform = platform;
+            draft.Base = folder;
+            draft.Update = platform == "PS4" ? Sources.SuggestUpdate(folder) : "";
+            draft.ConsoleIndex = "";
+            if (wizard)
+            {
+                Changed();
+                ShowPage(Step.Data);
+                Check(() => Sources.CheckData(draft), Step.Review);
+            }
+            else
+            {
+                EditSources(draft);
+                SaveSource(draft);
+            }
+        }
+        catch (Exception ex) { message.Text = ex.Message; }
+    }
+
     void Data()
     {
         Heading("Setup guide   /   04", "Choose game data",
             "Choose an already unpacked 2.7.7 game folder, custom packs or both. TownPortal never asks for keys.");
-        var choices = Row(8);
+        var choices = Row(8, Button("Choose game folder…", () => ChooseGame(plan, true), true));
         foreach (var platform in new[] { "None", "Switch", "PS4" })
             choices.Children.Add(Button(platform, () =>
             {

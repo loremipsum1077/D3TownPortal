@@ -62,6 +62,18 @@ public static class Sources
         return games.SingleOrDefault();
     }
 
+    public static string DetectPlatform(string path)
+    {
+        var root = GameRoot(path, true) ?? throw new InvalidDataException("Select an unpacked game folder with CPKs or romfs.");
+        if (File.Exists(Path.Combine(root, "eboot.bin")) || Directory.Exists(Path.Combine(root, "sce_sys")) ||
+            Regex.IsMatch(new DirectoryInfo(root).Name, @"^CUSA[0-9]{5}$", RegexOptions.IgnoreCase) ||
+            SuggestUpdate(root) != "") return "PS4";
+        if (File.Exists(Path.Combine(root, "DiabloIIINX64r.nss")) || Directory.Exists(Path.Combine(path, "exefs")) ||
+            Directory.Exists(Path.Combine(path, "romfs")) ||
+            new DirectoryInfo(path).Name.Equals("romfs", StringComparison.OrdinalIgnoreCase)) return "Switch";
+        throw new InvalidDataException("This folder has no clear console marker. Choose Switch or PS4 below and browse to it.");
+    }
+
     public static string SuggestUpdate(string path)
     {
         path = Path.TrimEndingDirectorySeparator(path);
@@ -86,7 +98,7 @@ public static class Sources
         if (inventory != null) result.Add(inventory.Summary);
         var index = p.ConsoleIndex != "" ? p.ConsoleIndex : inventory?.FindIndex() ?? "";
         if (index != "") result.Add($"{ConsoleIndex.Read(index).Count:N0} indexed records");
-        else if (inventory != null) result.Add("No index found · archive list only");
+        else if (inventory != null) result.Add("No ID index · file search available after setup");
         if (p.Packs != "") result.Add($"{Catalog.Resolve(p).Winners.Count} custom records");
         return result.Count == 0 ? "No optional data selected" : string.Join("   /   ", result);
     }
