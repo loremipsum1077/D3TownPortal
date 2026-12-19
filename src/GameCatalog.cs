@@ -22,9 +22,11 @@ public record GameCatalog(int Schema, string Platform, string Selected, GameArch
         bool Match(string value) => value.Contains(term, StringComparison.OrdinalIgnoreCase);
         foreach (var (key, file) in Definitions)
         {
-            if (!Match(key) && !Match(Path.GetFileName(file.FullName))) continue;
-            var replaced = custom.Winners.TryGetValue(key, out var winner);
-            yield return new(key, replaced ? $"Pack  ·  {winner!.Owner}" : "Loose file", Path.GetFileName(file.FullName),
+            var id = LooseFiles.Id(key);
+            var group = ConsoleIndex.Category(int.Parse(id.AsSpan(4, id.IndexOf('/') - 4)));
+            if (!Match(key) && !Match(group) && !Match(Path.GetFileName(file.FullName))) continue;
+            var replaced = custom.Winners.TryGetValue(id, out var winner);
+            yield return new(key, replaced ? $"Pack  ·  {winner!.Owner}" : "Loose file", group + "  ·  " + Path.GetFileName(file.FullName),
                 (file.Gzip == null ? "Linked" : "Built locally") + $"  ·  {file.Length:N0} bytes  ·  {file.FullName}", replaced, replaced);
         }
         foreach (var archive in Archives)

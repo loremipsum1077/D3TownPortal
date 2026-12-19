@@ -127,6 +127,30 @@ try
         writer.Write(10);
         writer.Write(123);
     }
+    var exported = new Plan { Platform = "Loose", Base = PathOf("data/metadata"), ConsoleIndex = index };
+    var exportReport = CoverageReport.Inspect(exported);
+    Expect(exportReport.Missing == 1 && exportReport.Remaining == 2 &&
+        exportReport.View.Records(false, true, false).Single(r => r.Provider == "Missing").Key == "sno.25/20",
+        "loose coverage counts only actual missing IDs");
+    exported.Packs = priority;
+    exported.PackOrder = console.PackOrder;
+    Expect(CoverageReport.Inspect(exported).Replaced == 1, "loose records respect custom winners");
+    var project = PathOf("project");
+    var folder = Path.Combine(project, "save", "2.7.7", "loose");
+    foreach (var item in new[] { "Worlds/10.wrl", "Font/enUS/10.fnt", "Font/frFR/10.fnt" })
+    {
+        var dest = Path.Combine(folder, item);
+        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+        File.Copy(Path.Combine(loose.FullName, "Grove.mon"), dest);
+    }
+    Expect(Sources.DetectPlatform(project) == "Loose", "recognize loose save export");
+    foreach (var system in new[] { "PS4", "Switch", "Loose" })
+    {
+        var fromFolder = new Plan { Platform = system, Base = project };
+        var catalog = System.Text.Json.JsonSerializer.Deserialize<GameCatalog>(Preparation.ConsoleData(fromFolder, out _))!;
+        Expect(catalog.Definitions.Count == 3 && catalog.Definitions["sno.48/10"].Gzip != null &&
+            catalog.Definitions.ContainsKey("sno.19/10@frFR"), $"{system} loose import preserves localized versions");
+    }
     var prep = new Preparation(PathOf("prepared-test"));
     prep.Run(console, events, token);
     var preparedConsole = Path.Combine(prep.Folder, Preparation.ConsoleFile);
@@ -208,6 +232,27 @@ try
     coverage = CoverageReport.Inspect(console);
     Expect(coverage.Unlisted == 3 && coverage.Total == 2, "unlisted IDs stay out of denominator");
     File.WriteAllBytes(index, goodIndex);
+    var gamesAt = Array.IndexOf(args, "--games");
+    if (gamesAt >= 0)
+    {
+        foreach (var platform in new[] { "Switch", "PS4" })
+        {
+            var root = Sources.LocateGame(Path.Combine(args[gamesAt + 1], platform));
+            var source = new Plan { Base = root, Platform = Sources.DetectPlatform(root) };
+            var bytes = Preparation.ConsoleData(source, out var detail);
+            Expect(source.Platform == platform && bytes.Length > 0, $"Detected {detail}");
+        }
+    }
+    var looseAt = Array.IndexOf(args, "--loose");
+    if (looseAt >= 0)
+    {
+        var root = Path.GetFullPath(args[looseAt + 1]);
+        var export = new Plan { Base = root, Platform = Sources.DetectPlatform(root) };
+        var bytes = Preparation.ConsoleData(export, out var detail);
+        var built = System.Text.Json.JsonSerializer.Deserialize<GameCatalog>(bytes)!;
+        Expect(export.Platform == "Loose" && built.Archives.Length == 0 && built.Definitions.Count > 0,
+            $"{detail} · {built.Definitions.Values.Count(d => d.Gzip != null)} gameplay records built");
+    }
     var ps4At = Array.IndexOf(args, "--ps4");
     if (ps4At >= 0)
     {
@@ -305,6 +350,31 @@ try
     Click("PS4");
     Click("Cancel");
     Expect(ui.Load().Platform == "None", "discard unsaved console draft");
+    Click("Data Sources");
+    Click("Console data");
+    Click("PS4");
+    Click("Data Sources");
+    Click("Console data");
+    Click("Loose");
+    var looseFields = window.GetVisualDescendants().OfType<TextBox>().ToList();
+    looseFields[0].Text = exported.Base;
+    looseFields[1].Text = index;
+    Pump();
+    Click("Save source");
+    Wait(() => ui.Load().Platform == "Loose" && Find("Browse game files") != null, "loose import saved without archives");
+    Click("Data Coverage");
+    Wait(() => HasText("Missing") && HasText("Remaining"), "loose dashboard distinguishes absent IDs");
+    Capture("loose-coverage");
+    Click("View");
+    Wait(() => window.OwnedWindows.Count == 1, "loose coverage drilldown");
+    var looseDialog = window.OwnedWindows.Single();
+    Pump();
+    looseDialog.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Missing")
+        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    Pump();
+    Expect(looseDialog.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 1, "missing filter excludes supplied loose ID");
+    looseDialog.Close();
+    Pump();
     Click("Data Sources");
     Click("Console data");
     Click("PS4");

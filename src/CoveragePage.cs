@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     {
         var view = report.View;
         var hasConsole = view.Console != null;
-        var remaining = hasConsole ? "Console" : "Missing";
+        var remaining = view.LooseIds != null ? "Remaining" : hasConsole ? "Console" : "Missing";
         Heading("Local workspace", "Data Coverage",
             "Preview how many console record IDs your enabled packs replace.");
         Footer(Row(8, Button("Data sources", () => Navigate(Section.Sources, true)),
@@ -73,12 +73,15 @@ public sealed partial class MainWindow
             return button;
         }
         body.Children.Add(GridOf("*,9,*,9,*", Metric("Replaced", report.Replaced, "Replaced"), new Border(),
-            Metric(hasConsole ? "Still on console" : "Missing", report.Remaining, remaining), new Border(),
+            Metric(view.LooseIds != null ? "Missing" : hasConsole ? "Still on console" : "Missing",
+                view.LooseIds != null ? report.Missing : report.Remaining, view.LooseIds != null ? "Missing" : remaining), new Border(),
             Metric("Custom extras", report.Extras, "Extras")));
         if (view.ArchiveError != null) body.Children.Add(Text(view.ArchiveError, 14, Amber));
         if (report.Unlisted > 0)
             body.Children.Add(Text($"The index declares {report.Unlisted:N0} more records without IDs. These are excluded from the percentage.", 14, Amber));
-        body.Children.Add(Text(hasConsole
+        body.Children.Add(Text(view.LooseIds != null
+            ? $"Loose files supply {report.Remaining - report.Missing:N0} of the remaining {report.Remaining:N0} records. The rest are missing."
+            : hasConsole
             ? "Remaining IDs rely on the console archives. Extras have no matching index ID."
             : "No console archives available. Missing IDs have no enabled pack. Extras have no index match.", 13, Muted));
 
@@ -87,7 +90,7 @@ public sealed partial class MainWindow
         var rows = Stack(7);
         body.Children.Add(GridOf("*,15,Auto", search, new Border(), gaps));
         body.Children.Add(GridOf("*,112,105,83", Text("Category", 13, Gold, true), Text("Replaced", 13, Gold, true),
-            Text(hasConsole ? "Console" : "Missing", 13, Gold, true), Text("Details", 13, Gold, true)));
+            Text(remaining, 13, Gold, true), Text("Details", 13, Gold, true)));
         body.Children.Add(rows);
 
         void RenderGroups()

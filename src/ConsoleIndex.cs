@@ -6,10 +6,11 @@ namespace TownPortal;
 public record Archive(string File, string Source);
 public record ConsoleInventory(string Platform, string Root, string Update, List<Archive> Files)
 {
-    public string Summary => $"{Platform} layout  ·  {Files.Count(f => f.Source != "Patch")} base and {Files.Count(f => f.Source == "Patch")} patch archives";
+    public bool Loose => Files.Count == 0;
+    public string Summary => Loose ? "Loose game definitions" : $"{Platform} layout  ·  {Files.Count(f => f.Source != "Patch")} base and {Files.Count(f => f.Source == "Patch")} patch archives";
 
     public string Selected { get; init; } = Root;
-    public string FindIndex() => new[] { Update, Root, Selected }.Distinct()
+    public string FindIndex() => Loose ? LooseFiles.Index(Selected) ?? "" : new[] { Update, Root, Selected }.Distinct()
         .SelectMany(folder => new[] { Path.Combine(folder, "coretoc.dat"), Path.Combine(folder, "metadata", "coretoc.dat") })
         .FirstOrDefault(File.Exists) ?? "";
 }
@@ -94,10 +95,12 @@ public record SourceRecord(string Key, string Provider, string Label, string Det
 public sealed record SourceView(Resolution Custom, ConsoleInventory? Console, Dictionary<string, string> Index, string Notice)
 {
     public Dictionary<int, int> Unlisted { get; init; } = [];
+    public HashSet<string>? LooseIds { get; init; }
+    public bool Missing(string key) => Console == null || LooseIds != null && !LooseIds.Contains(key);
     public string? ArchiveError { get; init; }
     public string Reference => Console == null ? "Reference index" : $"{Console.Platform} index";
 
-    public static SourceView Inspect(Plan plan, Resolution resolution)
+    public static SourceView Inspect(Plan plan, Resolution resolution, CancellationToken token = default)
     {
         ConsoleInventory? inventory = null;
         string? archiveError = null;
@@ -115,11 +118,13 @@ public sealed record SourceView(Resolution Custom, ConsoleInventory? Console, Di
             if (string.IsNullOrEmpty(path)) return new(resolution, inventory, [],
                 archiveError ?? "Select coretoc.dat in Data Sources to compare individual records.");
             var index = ConsoleIndex.Read(path, out var unlisted);
+            var looseIds = inventory?.Loose == true
+                ? LooseFiles.Read(inventory.Selected, token).Keys.Select(LooseFiles.Id).ToHashSet() : null;
             var overlaps = resolution.Winners.Keys.Count(index.ContainsKey);
             var source = inventory == null ? "Reference only" : $"{inventory.Platform} index";
             return new(resolution, inventory, index, $"{source}  ·  Indexed {index.Count:N0}  /  " +
                 $"Custom {resolution.Winners.Count:N0}  /  IDs replaced {overlaps:N0}")
-                { Unlisted = unlisted, ArchiveError = archiveError };
+                { Unlisted = unlisted, ArchiveError = archiveError, LooseIds = looseIds };
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
@@ -141,20 +146,21 @@ public sealed record SourceView(Resolution Custom, ConsoleInventory? Console, Di
                 if (term != "" && !Matches(key) && !Matches(label ?? "") && !chain.Any(e => Matches(e.Owner))) continue;
                 var winner = chain[0];
                 var sources = chain.Select(e => e.Owner).ToList();
-                if (match) sources.Add(Reference);
+                if (match && !Missing(key)) sources.Add(LooseIds != null ? "Loose file" : Reference);
                 var detail = "Priority  ·  " + string.Join("  >  ", sources);
                 if (!match && (Console != null || Index.Count > 0)) detail += Index.Count == 0 ? "\nConsole match unknown." : "\nNo matching console ID.";
                 yield return new(key, "Pack  ·  " + winner.Owner, label ?? "", detail + "\n" + winner.Preview,
                     true, match || chain.Count > 1);
             }
         if (!includeConsole || overridesOnly || indexed == false) yield break;
-        var provider = Console == null ? "Missing" : Reference;
-        var showAll = term == "" || Matches(provider);
         foreach (var (key, name) in Index)
-            if (key.StartsWith(prefix, StringComparison.Ordinal) && (showAll || Matches(key) || Matches(name))
+        {
+            var provider = Missing(key) ? "Missing" : LooseIds != null ? "Loose file" : Reference;
+            if (key.StartsWith(prefix, StringComparison.Ordinal) && (term == "" || Matches(provider) || Matches(key) || Matches(name))
                 && !Custom.Winners.ContainsKey(key))
-                yield return new(key, provider, name, Console == null
+                yield return new(key, provider, name, Missing(key)
                     ? "No usable console source or enabled pack supplies this reference ID."
                     : "Indexed console record. No enabled custom pack supplies this ID.", false, false);
+        }
     }
 }

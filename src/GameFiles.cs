@@ -63,9 +63,10 @@ public static class GameFiles
     }
 
     // A loose definition carries its own ID after the 16-byte SNO header.
-    public static Dictionary<string, string> Definitions(ConsoleInventory inventory, CancellationToken token)
+    public static Dictionary<string, FileInfo> Definitions(ConsoleInventory inventory, CancellationToken token)
     {
-        var result = new Dictionary<string, string>();
+        if (inventory.Loose) return LooseFiles.Read(inventory.Selected, token);
+        var result = new Dictionary<string, FileInfo>();
         var groups = Enumerable.Range(1, 69).ToDictionary(i => ConsoleIndex.Category(i).Replace(" ", ""), i => i,
             StringComparer.OrdinalIgnoreCase);
         foreach (var root in new[] { inventory.Selected, inventory.Root, inventory.Update }.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -85,9 +86,9 @@ public static class GameFiles
                     int id = reader.ReadInt32();
                     if (id < 0) continue;
                     var key = $"sno.{group}/{id}";
-                    if (result.TryGetValue(key, out var prior) && Path.GetDirectoryName(prior) == category)
+                    if (result.TryGetValue(key, out var prior) && prior.DirectoryName == category)
                         throw new InvalidDataException($"Two loose files define {key}. Check {category}.");
-                    result[key] = file;
+                    result[key] = new FileInfo(file);
                 }
             }
         }

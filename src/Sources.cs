@@ -62,8 +62,20 @@ public static class Sources
         return games.SingleOrDefault();
     }
 
+    public static string LocateGame(string path)
+    {
+        if (LooseFiles.Recognizes(path) || GameRoot(path, true) != null) return path;
+        var matches = Directory.EnumerateDirectories(path, "*", new EnumerationOptions { IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint })
+            .Where(d => Path.GetFileName(d).StartsWith("Diablo", StringComparison.OrdinalIgnoreCase))
+            .Where(d => GameRoot(d, true) != null || LooseFiles.Recognizes(d)).Take(2).ToArray();
+        if (matches.Length > 1) throw new InvalidDataException("Several game folders found. Select one of them.");
+        return matches.SingleOrDefault() ?? path;
+    }
+
     public static string DetectPlatform(string path)
     {
+        if (LooseFiles.Recognizes(path)) return "Loose";
         var root = GameRoot(path, true) ?? throw new InvalidDataException("Select an unpacked game folder with CPKs or romfs.");
         if (File.Exists(Path.Combine(root, "eboot.bin")) || Directory.Exists(Path.Combine(root, "sce_sys")) ||
             Regex.IsMatch(new DirectoryInfo(root).Name, @"^CUSA[0-9]{5}$", RegexOptions.IgnoreCase) ||
@@ -109,6 +121,13 @@ public static class Sources
     {
         if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
             throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
+        if (p.Platform == "Loose" || (!Directory.Exists(Path.Combine(p.Base, "CPKs")) &&
+            GameRoot(p.Base, p.Platform == "PS4") == null && LooseFiles.Recognizes(p.Base)))
+        {
+            if (!LooseFiles.Recognizes(p.Base))
+                throw new InvalidDataException("Choose a loose export containing category folders such as Monster or GameBalance.");
+            return new(p.Platform, p.Base, p.Base, []);
+        }
         var root = GameRoot(p.Base, p.Platform == "PS4")
             ?? throw new InvalidDataException("Select the unpacked 2.7.7 game folder containing CPKs or romfs. TownPortal cannot open game packages or key files.");
         var files = Archives(Path.Combine(root, "CPKs"));

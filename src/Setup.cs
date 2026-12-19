@@ -57,7 +57,7 @@ public sealed class Setup(string home)
                 if (typeof(Plan).GetProperties().Any(p => p.GetValue(plan) == null)
                     || plan.PackOrder.Any(p => p == null || string.IsNullOrWhiteSpace(p.File))
                     || plan.PackOrder.Select(p => p.File).Distinct().Count() != plan.PackOrder.Length
-                    || plan.Platform is not ("Switch" or "PS4" or "None")) throw new JsonException();
+                    || plan.Platform is not ("Switch" or "PS4" or "Loose" or "None")) throw new JsonException();
                 return plan;
             }
             var old = Path.Combine(home, "sources.json");

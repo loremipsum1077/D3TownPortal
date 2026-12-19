@@ -23,9 +23,9 @@ public sealed class Preparation(string home)
 
     // Gameplay definitions already supplied as ordinary files can be built
     // directly into the local catalog. Keep large media categories linked.
-    static object BuildDefinition(string key, string path, CancellationToken token)
+    static object BuildDefinition(string key, FileInfo info, CancellationToken token)
     {
-        var info = new FileInfo(path);
+
         var group = int.Parse(key.AsSpan(4, key.IndexOf('/') - 4));
         byte[]? payload = null;
         if (group is 1 or 2 or 3 or 4 or 10 or 15 or 17 or 20 or 21 or 22 or 24 or 25 or 28 or 29
@@ -56,7 +56,7 @@ public sealed class Preparation(string home)
         Dictionary<string, string> records = path == "" ? [] : ConsoleIndex.Read(path, out unlisted);
         var archives = new List<object>();
         long entries = 0;
-        Dictionary<string, string> definitions = [];
+        Dictionary<string, FileInfo> definitions = [];
         if (inventory != null)
         {
             foreach (var archive in inventory.Files)
@@ -71,6 +71,7 @@ public sealed class Preparation(string home)
             definitions = GameFiles.Definitions(inventory, token);
         }
         detail = inventory == null ? "Reference only" : $"{inventory.Platform}  ·  {entries:N0} file entries  ·  {definitions.Count:N0} loose definitions";
+        if (inventory?.Loose == true) detail = $"Loose data  ·  {definitions.Count:N0} files  ·  {definitions.Keys.Select(LooseFiles.Id).Distinct().Count():N0} IDs";
         detail += records.Count == 0 ? "  ·  No ID index" : $"  ·  {records.Count:N0} indexed records";
         token.ThrowIfCancellationRequested();
         return JsonSerializer.SerializeToUtf8Bytes(new { Schema = 2, plan.Platform, Selected = inventory?.Selected, Archives = archives,
@@ -99,7 +100,7 @@ public sealed class Preparation(string home)
         token.ThrowIfCancellationRequested();
         if (console && (plan.Platform != "None" || plan.ConsoleIndex != ""))
         {
-            progress.Report("Building the game file list and indexing loose definitions…");
+            progress.Report(plan.Platform == "Loose" ? "Building gameplay records and linking media…" : "Building the game file list and indexing loose definitions…");
             Publish(ConsoleFile, ConsoleData(plan, out _, token), token);
         }
         token.ThrowIfCancellationRequested();

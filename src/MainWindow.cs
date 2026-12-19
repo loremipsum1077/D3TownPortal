@@ -247,8 +247,9 @@ public sealed partial class MainWindow : Window
         try
         {
             var folder = (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-                { Title = "Choose your unpacked Switch or PS4 game" })).FirstOrDefault()?.TryGetLocalPath();
+                { Title = "Choose your Switch, PS4 or loose game data folder" })).FirstOrDefault()?.TryGetLocalPath();
             if (folder == null) return;
+            folder = Sources.LocateGame(folder);
             var platform = Sources.DetectPlatform(folder);
             draft.Platform = platform;
             draft.Base = folder;
@@ -272,9 +273,9 @@ public sealed partial class MainWindow : Window
     void Data()
     {
         Heading("Setup guide   /   04", "Choose game data",
-            "Choose an already unpacked 2.7.7 game folder, custom packs or both. TownPortal never asks for keys.");
-        var choices = Row(8, Button("Choose game folder…", () => ChooseGame(plan, true), true));
-        foreach (var platform in new[] { "None", "Switch", "PS4" })
+            "Select a Switch or PS4 game folder, a loose export or custom packs. Loose files work without archives.");
+        var choices = Row(8, Button("Choose folder…", () => ChooseGame(plan, true), true));
+        foreach (var platform in new[] { "None", "Switch", "PS4", "Loose" })
             choices.Children.Add(Button(platform, () =>
             {
                 if (plan.Platform != platform) { plan.Base = ""; plan.Update = ""; plan.ConsoleIndex = ""; }
@@ -284,7 +285,7 @@ public sealed partial class MainWindow : Window
             }, plan.Platform == platform));
         body.Children.Add(choices);
         if (plan.Platform != "None")
-            Field(plan.Platform == "PS4" ? "Unpacked PS4 game or parent folder" : "Unpacked Switch game or romfs folder",
+            Field(plan.Platform == "PS4" ? "Unpacked PS4 game or parent folder" : plan.Platform == "Loose" ? "Loose game data folder" : "Unpacked Switch game or romfs folder",
                 plan.Base, v => plan.Base = v, picked: path =>
                 {
                     plan.ConsoleIndex = "";

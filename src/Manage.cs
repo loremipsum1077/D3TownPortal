@@ -105,8 +105,8 @@ public sealed partial class MainWindow
         }
         else
         {
-            var choices = Row(8, Button("Choose game folder…", () => ChooseGame(draft, false), true));
-            foreach (var platform in new[] { "None", "Switch", "PS4" })
+            var choices = Row(8, Button("Choose folder…", () => ChooseGame(draft, false), true));
+            foreach (var platform in new[] { "None", "Switch", "PS4", "Loose" })
                 choices.Children.Add(Button(platform, () =>
                 {
                     if (draft.Platform != platform) { draft.Base = ""; draft.Update = ""; draft.ConsoleIndex = ""; }
@@ -116,7 +116,7 @@ public sealed partial class MainWindow
             body.Children.Add(choices);
             if (draft.Platform != "None")
             {
-                Field(draft.Platform == "PS4" ? "Unpacked PS4 game or parent folder" : "Unpacked Switch game or romfs folder",
+                Field(draft.Platform == "PS4" ? "Unpacked PS4 game or parent folder" : draft.Platform == "Loose" ? "Loose game data folder" : "Unpacked Switch game or romfs folder",
                     draft.Base, value => draft.Base = value, picked: path =>
                     {
                         draft.ConsoleIndex = "";
@@ -130,6 +130,7 @@ public sealed partial class MainWindow
                 draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
             body.Children.Add(Text(draft.Platform == "None"
                 ? "Choose a 2.7.7 coretoc.dat to measure pack coverage without console archives. Clear the field to remove the reference."
+                : draft.Platform == "Loose" ? "Choose a loose, pack, metadata or definitions folder from either platform. A matching index is optional."
                 : "Unpack your 2.7.7 game before setup. No keys are needed here. We look for the index automatically and build a searchable file list even if it’s missing.", 14, Muted));
         }
         Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save source", () =>

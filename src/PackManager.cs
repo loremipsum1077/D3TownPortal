@@ -130,7 +130,7 @@ public sealed partial class MainWindow
         SourceView? view = null;
         Run("Reading local source indexes…", async token =>
         {
-            view = await Task.Run(() => SourceView.Inspect(draft, result), token);
+            view = await Task.Run(() => SourceView.Inspect(draft, result, token), token);
             token.ThrowIfCancellationRequested();
         }, () => ShowSources(view!));
     }
@@ -161,8 +161,8 @@ public sealed partial class MainWindow
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap };
             var tabs = Row(6);
             var count = Text("", 13, Muted);
-            var mode = game != null ? "Files" : coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 ? "Archives" : "All");
-            var remaining = view.Console == null ? "Missing" : "Console";
+            var mode = game != null ? "Files" : coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 && view.Console?.Files.Count > 0 ? "Archives" : "All");
+            var remaining = view.LooseIds != null ? "Remaining" : view.Console == null ? "Missing" : "Console";
             var prefix = group.HasValue ? $"sno.{group}/" : "";
             var page = 0;
             const int size = 100;
@@ -191,9 +191,9 @@ public sealed partial class MainWindow
                     yield break;
                 }
                 bool? indexed = coverageTab == null ? null : mode != "Extras";
-                foreach (var row in view.Records(mode != remaining, mode == "All" || mode == remaining,
+                foreach (var row in view.Records(mode != remaining && mode != "Missing", mode == "All" || mode == remaining || mode == "Missing",
                     mode == "Overrides", term, prefix, indexed))
-                    yield return row;
+                    if (mode != "Missing" || view.Missing(row.Key)) yield return row;
             }
 
             void Selection()
@@ -224,12 +224,13 @@ public sealed partial class MainWindow
                 tabs.Children.Clear();
                 string[] options = game != null ? ["Files", "Archives", "All", "Packs", "Overrides"] : coverageTab == null ? ["All", "Packs", remaining, "Overrides", "Archives"]
                     : group.HasValue ? ["All", remaining, "Replaced"] : ["All", remaining, "Replaced", "Extras"];
+                if (view.LooseIds != null && coverageTab != null) options = [.. options, "Missing"];
                 foreach (var tab in options)
                 {
                     var button = Button(tab, () => SelectMode(tab), tab == mode);
                     button.IsEnabled = tab switch
                     {
-                        "Console" or "Missing" => view.Index.Count > 0, "Archives" => view.Console != null,
+                        "Console" or "Missing" => view.Index.Count > 0, "Archives" => view.Console?.Files.Count > 0,
                         "Packs" or "Overrides" => view.Custom.Winners.Count > 0, _ => true
                     };
                     tabs.Children.Add(button);
@@ -244,6 +245,7 @@ public sealed partial class MainWindow
                 : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
                 Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Values.Count(f => f.Gzip != null):N0} definitions built", 14, Muted),
                 Text(game == null ? "Projected sources only. The server does not load these packs yet."
+                    : game.Archives.Length == 0 ? "Gameplay definitions are built locally. Media stays linked to the original files."
                     : "Archive searches show file names. Only loose gameplay definitions include record data.", 13, Muted),
                 tabs, filter, new Border { Height = 2 }));
             Grid.SetRow(list, 1);
