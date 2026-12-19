@@ -20,6 +20,7 @@ public record Requirement(string Name, RequirementState State, string Detail)
 public record Requirements(Requirement Server, Requirement Instance, Requirement Client,
     Requirement ConsoleData, Requirement Packs, bool Running)
 {
+    public bool NeedsPreparation { get; init; }
     public int ReadyCount => (Server.Passed ? 1 : 0) + (Instance.Passed ? 1 : 0);
     public int SourceErrors => new[] { Client, ConsoleData, Packs }.Count(r => r.State == RequirementState.Missing);
 
@@ -50,18 +51,20 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         }
         token.ThrowIfCancellationRequested();
         var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
-        var console = Requirement.Inspect("Console data", () =>
+        var preparation = new Preparation(setup.Home);
+        bool stale = false;
+        string Status(string name, byte[] bytes, string detail)
         {
-            if (plan.Platform != "None") return Sources.CheckConsole(plan);
-            if (!File.Exists(plan.ConsoleIndex)) throw new InvalidDataException("Reference index missing. Select coretoc.dat again.");
-            return "Reference index only  ·  No console archives";
-        }, plan.Platform != "None" || plan.ConsoleIndex != "");
+            if (preparation.Current(name, bytes)) return detail + "  ·  Prepared";
+            stale = true;
+            return detail + "  ·  Needs preparation";
+        }
+        var console = Requirement.Inspect("Console data", () =>
+            Status(Preparation.ConsoleFile, Preparation.ConsoleData(plan, out var detail), detail),
+            plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
         var packs = Requirement.Inspect("Custom packs", () =>
-        {
-            var data = Catalog.Resolve(plan);
-            return $"{data.Enabled} of {data.Layers.Count} enabled  ·  {data.Winners.Count} records";
-        }, plan.Packs != "");
-        return new(server, instance, client, console, packs, running);
+            Status(Preparation.PackFile, Preparation.Packs(plan, out var detail), detail), plan.Packs != "");
+        return new(server, instance, client, console, packs, running) { NeedsPreparation = stale };
     }
 }

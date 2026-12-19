@@ -245,12 +245,12 @@ public sealed partial class MainWindow : Window
     void Data()
     {
         Heading("Setup guide   /   04", "Choose game data",
-            "Optional. Select prepared console folders, your own packs, both, or neither. This step checks the layout only.");
+            "Choose a console game folder, custom packs or both. Setup finds the index and prepares a local catalog.");
         var choices = Row(8);
         foreach (var platform in new[] { "None", "Switch", "PS4" })
             choices.Children.Add(Button(platform, () =>
             {
-                if (plan.Platform != platform) { plan.Base = ""; plan.Update = ""; }
+                if (plan.Platform != platform) { plan.Base = ""; plan.Update = ""; plan.ConsoleIndex = ""; }
                 plan.Platform = platform;
                 Changed();
                 ShowPage(Step.Data);
@@ -260,14 +260,18 @@ public sealed partial class MainWindow : Window
             Field(plan.Platform == "PS4" ? "PS4 base or merged folder" : "Switch romfs or parent folder",
                 plan.Base, v => plan.Base = v, picked: path =>
                 {
-                    if (plan.Platform == "PS4") { plan.Update = Sources.SuggestUpdate(path); ShowPage(Step.Data); }
+                    plan.ConsoleIndex = "";
+                    if (plan.Platform == "PS4") plan.Update = Sources.SuggestUpdate(path);
+                    ShowPage(Step.Data);
                 });
+        if (plan.Platform != "None")
+            Field("Matching index  ·  optional if detected", plan.ConsoleIndex, v => plan.ConsoleIndex = v, index: true);
         if (plan.Platform == "PS4") Field("Separate 2.7.7 update  ·  leave blank if merged", plan.Update, v => plan.Update = v);
-        Field("Custom data packs  ·  optional", plan.Packs, v => plan.Packs = v);
+        Field("Custom data packs  ·  optional", plan.Packs, v => { plan.Packs = v; plan.PackOrder = []; });
         body.Children.Add(Text("Choose a folder of JSON packs for any data category. You can inspect the records after setup. Packs are not used by the server yet.", 14, Muted));
         body.Children.Add(Button("Skip all game data", () =>
         {
-            plan.Platform = "None"; plan.Base = plan.Update = plan.Packs = ""; Changed(); ShowPage(Step.Review);
+            plan.Platform = "None"; plan.Base = plan.Update = plan.Packs = plan.ConsoleIndex = ""; plan.PackOrder = []; Changed(); ShowPage(Step.Review);
         }));
         Footer(Button("Back", () => ShowPage(Step.Client)), Button("Review setup  →", () =>
             Check(() => Sources.CheckData(plan), Step.Review), true));

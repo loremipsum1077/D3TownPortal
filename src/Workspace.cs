@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     void Review()
     {
         Heading("Setup guide   /   05", "Review your setup",
-            "We’ll prepare the server, configure your local instance and run an offline test. You can safely repeat these steps.");
+            "We’ll catalog selected data, configure the server and run an offline test. You can safely repeat these steps.");
         var ready = Checklist();
         body.Children.Add(Text("The included server supports local tests only. Setup can finish without a playable game.", 14, Muted));
         var install = Button(ready ? "Finish setup" : "Check again", () =>

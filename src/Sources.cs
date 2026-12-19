@@ -50,7 +50,8 @@ public static class Sources
 
     public static string SuggestUpdate(string path)
     {
-        if (File.Exists(Path.Combine(path, "Update/CPKs/Patch2_7_7.cpk"))) return "";
+        if (new[] { path, Path.Combine(path, "romfs"), Path.Combine(path, "game", "romfs") }
+            .Any(folder => File.Exists(Path.Combine(folder, "Update/CPKs/Patch2_7_7.cpk")))) return "";
         return new[] { path + "-patch", path + "-UPDATE" }
             .FirstOrDefault(p => File.Exists(Path.Combine(p, "Update/CPKs/Patch2_7_7.cpk"))) ?? "";
     }
@@ -67,7 +68,11 @@ public static class Sources
     public static string CheckData(Plan p)
     {
         var result = new List<string>();
-        if (p.Platform != "None") result.Add(CheckConsole(p));
+        var inventory = p.Platform == "None" ? null : InspectConsole(p);
+        if (inventory != null) result.Add(inventory.Summary);
+        var index = p.ConsoleIndex != "" ? p.ConsoleIndex : inventory?.FindIndex() ?? "";
+        if (index != "") result.Add($"{ConsoleIndex.Read(index).Count:N0} indexed records");
+        else if (inventory != null) result.Add("No index found · archive list only");
         if (p.Packs != "") result.Add($"{Catalog.Resolve(p).Winners.Count} custom records");
         return result.Count == 0 ? "No optional data selected" : string.Join("   /   ", result);
     }
@@ -78,18 +83,21 @@ public static class Sources
     {
         if (!Path.IsPathFullyQualified(p.Base) || !Directory.Exists(p.Base))
             throw new InvalidDataException("Select a console folder, or choose None to continue without one.");
-        var root = Directory.Exists(Path.Combine(p.Base, "CPKs")) ? p.Base : Path.Combine(p.Base, "romfs");
+        var root = new[] { p.Base, Path.Combine(p.Base, "romfs"), Path.Combine(p.Base, "game", "romfs") }
+            .FirstOrDefault(dir => File.Exists(Path.Combine(dir, "CPKs", "Common.cpk")))
+            ?? throw new InvalidDataException("Choose the game folder containing CPKs, romfs or game/romfs.");
         var files = Archives(Path.Combine(root, "CPKs"));
         if (!files.ContainsKey("Common.cpk")) throw new InvalidDataException("Select the base folder containing CPKs/Common.cpk.");
         var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var update = root;
-        if (p.Platform == "PS4" && p.Update != "")
+        var separate = p.Platform == "PS4" ? (p.Update != "" ? p.Update : SuggestUpdate(p.Base)) : "";
+        if (separate != "")
         {
-            update = p.Update;
+            update = separate;
             if (!Path.IsPathFullyQualified(update) || Path.GetFullPath(update).Equals(Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Clear the update field for an already merged folder.");
             static string Id(string folder) => Regex.Match(new DirectoryInfo(folder).Name.ToUpperInvariant(), @"CUSA\d{5}").Value;
-            if (Id(root) != "" && Id(update) != "" && Id(root) != Id(update))
+            if (Id(p.Base) != "" && Id(update) != "" && Id(p.Base) != Id(update))
                 throw new InvalidDataException("Choose the matching PS4 update. The folder title IDs differ.");
             foreach (var file in Archives(Path.Combine(update, "CPKs")))
             {
@@ -101,6 +109,6 @@ public static class Sources
         if (!patches.ContainsKey("Patch2_7_7.cpk")) throw new InvalidDataException("Missing Update/CPKs/Patch2_7_7.cpk. Choose the 2.7.7 update.");
         return new(p.Platform, root, update, files.Keys.Order().Select(name =>
             new Archive(name, updated.Contains(name) ? "Update" : "Base")).Concat(
-            patches.Keys.Order().Select(name => new Archive(name, "Patch"))).ToList());
+            patches.Keys.Order().Select(name => new Archive(name, "Patch"))).ToList()) { Selected = p.Base };
     }
 }

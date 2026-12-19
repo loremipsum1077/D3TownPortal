@@ -198,7 +198,7 @@ public sealed class Setup(string home)
         if (checkSources)
         {
             Sources.CheckPc(p.Pc);
-            Sources.CheckData(p);
+            new Preparation(home).Run(p, progress, token);
         }
         token.ThrowIfCancellationRequested();
         var exe = Target(p);

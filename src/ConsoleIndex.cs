@@ -8,7 +8,8 @@ public record ConsoleInventory(string Platform, string Root, string Update, List
 {
     public string Summary => $"{Platform} layout  ·  {Files.Count(f => f.Source != "Patch")} base and {Files.Count(f => f.Source == "Patch")} patch archives";
 
-    public string FindIndex() => new[] { Update, Root }
+    public string Selected { get; init; } = Root;
+    public string FindIndex() => new[] { Update, Root, Selected }.Distinct()
         .SelectMany(folder => new[] { Path.Combine(folder, "coretoc.dat"), Path.Combine(folder, "metadata", "coretoc.dat") })
         .FirstOrDefault(File.Exists) ?? "";
 }

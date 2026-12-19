@@ -68,11 +68,13 @@ public sealed partial class MainWindow
         Footer(Button("Cancel", () => Navigate(Section.Home)), apply);
     }
 
-    void SaveSource(Plan draft, Action validate)
+    void SaveSource(Plan draft, bool packs = false)
     {
-        Run("Checking your selection…", token => Task.Run(() =>
+        var reporter = new Progress<string>(status => { if (busy != null) message.Text = status; });
+        Run("Preparing your selection…", token => Task.Run(() =>
         {
-            validate();
+            if (!consoleTab && !packs) Sources.CheckPc(draft.Pc);
+            new Preparation(setup.Home).Run(draft, reporter, token, consoleTab && !packs, packs);
             token.ThrowIfCancellationRequested();
             setup.Save(draft);
         }, token), () =>
@@ -86,7 +88,7 @@ public sealed partial class MainWindow
     {
         body.Children.Clear();
         message.Text = "";
-        Heading("Optional data", "Data Sources", "Save one source at a time. Your original files stay in place.");
+        Heading("Optional data", "Data Sources", "Saving prepares your selection automatically. Original files stay in place.");
         body.Children.Add(Row(8, Button("PC client", () => Navigate(Section.Sources), !consoleTab),
             Button("Console data", () => Navigate(Section.Sources, true), consoleTab)));
         if (!consoleTab)
@@ -128,17 +130,9 @@ public sealed partial class MainWindow
                 draft.ConsoleIndex, value => draft.ConsoleIndex = value, index: true);
             body.Children.Add(Text(draft.Platform == "None"
                 ? "Choose a 2.7.7 coretoc.dat to measure pack coverage without console archives. Clear the field to remove the reference."
-                : "Use prepared 2.7.7 folders and their matching coretoc.dat. The index lets Data Coverage compare individual records.", 14, Muted));
+                : "Choose a 2.7.7 game folder. We look for an index automatically. Without one, only the archive list is prepared.", 14, Muted));
         }
         Footer(Button("Cancel", () => Navigate(Section.Home)), Button("Save source", () =>
-            SaveSource(draft, () =>
-            {
-                if (!consoleTab) Sources.CheckPc(draft.Pc);
-                else
-                {
-                    if (draft.Platform != "None") Sources.CheckConsole(draft);
-                    if (draft.ConsoleIndex != "") ConsoleIndex.Read(draft.ConsoleIndex);
-                }
-            }), true));
+            SaveSource(draft), true));
     }
 }

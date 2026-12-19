@@ -12,7 +12,7 @@ public sealed partial class MainWindow
         body.Children.Clear();
         message.Text = "";
         Heading("Optional data", "Data Packs",
-            "Highest priority first. The first enabled pack with a matching ID wins. Changes here preview data only.");
+            "Highest priority first. The first enabled pack with a matching ID wins. Saving prepares the winning records locally.");
         var rows = Stack(8);
         List<Layer> layers = [];
         Resolution? result = null;
@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         var save = Button("Save packs", () =>
         {
             draft.PackOrder = layers.Select(l => new PackChoice(l.Pack.File, l.Enabled)).ToArray();
-            SaveSource(draft, () => Catalog.Resolve(draft));
+            SaveSource(draft, packs: true);
         }, true);
 
         void Render()

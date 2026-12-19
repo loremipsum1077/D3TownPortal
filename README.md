@@ -30,7 +30,15 @@ The current package is an unsigned development build. It does not contact a rele
 - **PS4** accepts a merged folder or separate matching base and update folders. Browse suggests adjacent `-patch` and `-UPDATE` directories. The update takes precedence for overlapping archive names.
 - **Custom packs** work with or without console folders. Select a directory containing [schema 1 packs](PACKS.md). Use **Data Packs → View sources** to inspect the resolved values. Try [the examples](examples/packs) and search for `patrol`.
 
-Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. This checks the layout only. No extraction, retail launch or console host test runs during setup. The management instance uses synthetic data. It cannot consume custom packs yet.
+## Automatic preparation
+
+Select Switch or PS4 and browse to the game folder. Setup recognizes a direct archive layout, `romfs` or `game/romfs`. It looks for the matching external `coretoc.dat` in the update, game and selected folders, including their `metadata` subfolders. You can also choose an index manually. Without an index, preparation lists the archives and record coverage stays unavailable.
+
+**Finish setup**, **Save source** and **Save packs** prepare selected data. TownPortal checks available space, verifies each temporary file and replaces the previous catalog for that source only after verification. Retry rechecks inputs and reuses completed matching catalogs. After editing files elsewhere, use **Home → Recheck → Prepare data** if prompted.
+
+Keep `%LOCALAPPDATA%\D3TownPortal\prepared` private. It holds local paths, indexed names and IDs, and winning pack values in separate console and pack JSON files. Archives and external resources stay in place and are tracked by path, size and modification time. Disconnecting a source leaves its inactive catalog on disk. Data Coverage reads the current sources directly.
+
+Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. This checks archive layout and parses any supplied index. No extraction, retail launch or console host test runs during setup. The management instance uses synthetic data. It cannot consume custom packs yet.
 
 ## Local workspace
 

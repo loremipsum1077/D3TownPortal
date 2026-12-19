@@ -154,6 +154,7 @@ public sealed partial class MainWindow
             StatusRow(checks.Instance, () => Navigate(Section.Diagnostics), "Details");
         var summary = checks.SourceErrors switch
         {
+            0 when checks.NeedsPreparation => "Prepare data to refresh your catalog",
             0 => "Not required for setup", 1 => "1 source needs attention",
             _ => $"{checks.SourceErrors} sources need attention"
         };
@@ -162,7 +163,14 @@ public sealed partial class MainWindow
         StatusRow(checks.Client, () => Navigate(Section.Sources));
         StatusRow(checks.ConsoleData, () => Navigate(Section.Sources, true));
         StatusRow(checks.Packs, () => Navigate(Section.Packs));
-        Footer(Text($"Last checked at {DateTime.Now:t}", 13, Muted),
+        var prepare = Button("Prepare data", () =>
+        {
+            var reporter = new Progress<string>(status => { if (busy != null) message.Text = status; });
+            Run("Preparing saved data…", token => Task.Run(() =>
+                new Preparation(setup.Home).Run(plan, reporter, token, checks.ConsoleData.Passed, checks.Packs.Passed),
+                token), () => Navigate(Section.Home));
+        }, true);
+        Footer(checks.NeedsPreparation ? prepare : Text($"Last checked at {DateTime.Now:t}", 13, Muted),
             Button("Recheck", () => Navigate(Section.Home), true));
     }
 

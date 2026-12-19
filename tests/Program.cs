@@ -90,6 +90,31 @@ try
     Fails(() => Catalog.Load(priority), "unmanaged conflicts require explicit approval");
     console.Packs = priority;
     console.PackOrder = [new("01.json", true), new("02.json", true)];
+    var prep = new Preparation(PathOf("prepared-test"));
+    prep.Run(console, events, token);
+    var preparedConsole = Path.Combine(prep.Folder, Preparation.ConsoleFile);
+    var preparedPacks = Path.Combine(prep.Folder, Preparation.PackFile);
+    using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(preparedPacks)))
+    {
+        var winner = json.RootElement.GetProperty("Records").EnumerateArray().Single();
+        Expect(winner.GetProperty("Owner").GetString() == "first" && winner.GetProperty("Value").GetInt32() == 1,
+            "prepared catalog stores only winning values");
+    }
+    var before = File.GetLastWriteTimeUtc(preparedConsole);
+    var invalid = console.Copy();
+    invalid.PackOrder = [new("absent.json", true)];
+    Fails(() => prep.Run(invalid, events, token), "invalid pack stops preparation");
+    Expect(prep.Current(Preparation.PackFile, Preparation.Packs(console, out _)), "previous pack catalog preserved");
+    try { prep.Run(console, events, new CancellationToken(true)); throw new Exception("expected cancellation"); }
+    catch (OperationCanceledException) { }
+    prep.Run(console, events, token);
+    Expect(File.GetLastWriteTimeUtc(preparedConsole) == before, "retry reuses completed console stage");
+    Fixture("nested/game/romfs/CPKs/Common.cpk");
+    Fixture("nested/game/romfs/Update/CPKs/Patch2_7_7.cpk");
+    var nested = new Plan { Platform = "Switch", Base = PathOf("nested") };
+    Directory.CreateDirectory(PathOf("nested/metadata"));
+    File.Copy(index, PathOf("nested/metadata/coretoc.dat"));
+    Expect(Sources.CheckData(nested).Contains("2 indexed records"), "automatic nested game and index discovery");
     var view = SourceView.Inspect(console, Catalog.Resolve(console));
     var match = view.Records(true, true, true).Single();
     Expect(match.Detail.Contains("first  >  second  >  PS4 index") && match.Key == "sno.25/10", "custom and console priority chain");
@@ -130,6 +155,14 @@ try
     coverage = CoverageReport.Inspect(console);
     Expect(coverage.Unlisted == 3 && coverage.Total == 2, "unlisted IDs stay out of denominator");
     File.WriteAllBytes(index, goodIndex);
+    var ps4At = Array.IndexOf(args, "--ps4");
+    if (ps4At >= 0)
+    {
+        var ps4 = new Plan { Platform = "PS4", Base = Path.GetFullPath(args[ps4At + 1]) };
+        var bytes = Preparation.ConsoleData(ps4, out var detail);
+        using var snapshot = System.Text.Json.JsonDocument.Parse(bytes);
+        Expect(snapshot.RootElement.GetProperty("Records").EnumerateObject().Any(), $"{detail} · {bytes.Length:N0} bytes");
+    }
     var indexAt = Array.IndexOf(args, "--index");
     if (indexAt >= 0)
     {
@@ -229,6 +262,12 @@ try
     Pump();
     Click("Save source");
     Wait(() => ui.Load().ConsoleIndex == index, "saved matching console index");
+    Wait(() => Find("Recheck") != null, "automatic console preparation");
+    File.WriteAllText(Path.Combine(new Preparation(ui.Home).Folder, Preparation.ConsoleFile), "corrupt");
+    Click("Recheck");
+    Wait(() => Find("Prepare data") != null, "damaged catalog prompts repair");
+    Click("Prepare data");
+    Wait(() => Find("Recheck") != null && Find("Prepare data") == null, "catalog repair from Home");
     Click("Data Packs");
     var examples = Directory.CreateDirectory(PathOf("sample packs"));
     foreach (var example in Directory.GetFiles("examples/packs", "*.json"))
@@ -256,7 +295,8 @@ try
     Pump();
     Click("Up");
     Click("Save packs");
-    Wait(() => HasText("3 of 3 enabled  ·  9 records"), "pack status refresh");
+    Wait(() => HasText("3 of 3 enabled  ·  9 records  ·  Prepared"), "pack status refresh");
+    Capture("prepared");
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "orchard", "saved order wins over default");
     Click("Data Coverage");
     Wait(() => HasText("50% replaced") && HasText("Still on console") && HasText("8"), "extras excluded from replacement percentage");
@@ -275,7 +315,7 @@ try
     window.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.OnContent as string == "").IsChecked = false;
     Pump();
     Click("Save packs");
-    Wait(() => HasText("2 of 3 enabled  ·  3 records"), "disabled layer saved");
+    Wait(() => HasText("2 of 3 enabled  ·  3 records  ·  Prepared"), "disabled layer saved");
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "summer", "disabled layer skipped");
     Click("Diagnostics");
     Wait(() => Find("Run checks") != null, "diagnostics");

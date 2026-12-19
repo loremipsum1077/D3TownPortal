@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace TownPortal;
 
-public record Entry(string Key, string Owner, string Preview, string? Replaces);
+public record Entry(string Key, string Owner, string Preview, string? Replaces, string? Resource = null);
 public record PackChoice(string File, bool Enabled);
 public record Pack(string File, string Name, List<Entry> Entries, string? Error);
 public record Layer(Pack Pack, bool Enabled);
@@ -59,12 +59,12 @@ public static class Catalog
                     var replaces = entry.TryGetProperty("replaces", out var prior);
                     var replacement = replaces ? Name(prior.GetString()) : null;
                     if (entry.EnumerateObject().Count() != (replaces ? 2 : 1)) throw new JsonException();
-                    string preview;
+                    string preview; string? resource = null;
                     if (entry.TryGetProperty("value", out var value)) preview = value.GetRawText();
                     else
                     {
                         var relative = entry.GetProperty("file").GetString() ?? "";
-                        var resource = folder;
+                        resource = folder;
                         foreach (var part in relative.Split('/'))
                         {
                             resource = Path.Combine(resource, Name(part));
@@ -75,7 +75,7 @@ public static class Catalog
                                 throw new InvalidDataException($"{key} needs a nonempty file at {relative}.");
                         preview = "File  ·  " + relative;
                     }
-                    records[key] = new(key, owner, preview, replacement);
+                    records[key] = new(key, owner, preview, replacement, resource);
                 }
             }
             return new(Path.GetFileName(path), owner, records.Values.ToList(), null);
