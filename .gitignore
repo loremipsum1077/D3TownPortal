@@ -9,3 +9,8 @@ __pycache__/
 *.dmp
 .env
 /local/
+bin/
+obj/
+.vs/
+/dist/
+*.user

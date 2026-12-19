@@ -1,0 +1,262 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using System.Diagnostics;
+using static TownPortal.Design;
+
+namespace TownPortal;
+
+public sealed partial class MainWindow : Window
+{
+    readonly Setup setup;
+    readonly Plan plan;
+    readonly StackPanel body = Stack(13), rail = Stack(6);
+    readonly Grid footer = new();
+    readonly TextBlock message = Text("", 14, Gold);
+    readonly ProgressBar progress = new() { Height = 3, Foreground = Ink(Mint), IsVisible = false };
+    readonly ScrollViewer scroll;
+    CancellationTokenSource? busy;
+    bool closing, advanced;
+    readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+
+    public MainWindow(Setup setup)
+    {
+        this.setup = setup;
+        plan = setup.Load();
+        Title = "D3TownPortal";
+        Width = 1000;
+        Height = 728;
+        MinWidth = 840;
+        MinHeight = 570;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Ink("#101924");
+        var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto,Auto"), ClipToBounds = true };
+        void Add(Grid panel, int row, Control c)
+        {
+            Grid.SetRow(c, row);
+            panel.Children.Add(c);
+        }
+        Add(side, 0, new Border { Padding = new Thickness(26, 36, 10, 40),
+            Child = Stack(5, Text("D3 TownPortal", 23, White, true), Text("LOCAL WORKSPACE", 11, Gold, true)) });
+        Add(side, 1, new Border { Padding = new Thickness(15, 0), Child = rail });
+        Add(side, 2, new PortalArt { Height = 190 });
+        Add(side, 3, new Border { Padding = new Thickness(26, 0, 0, 24), Background = Ink("#09131F"),
+            Child = Text("Development build   /   0.1", 12, Muted) });
+        var main = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
+        scroll = new ScrollViewer { Content = body };
+        Add(main, 0, scroll);
+        Add(main, 1, progress);
+        Add(main, 2, new Border { Child = message, Padding = new Thickness(0, 12) });
+        Add(main, 3, footer);
+        Content = GridOf("232,*", new Border { Background = Ink("#0C1521"), Child = side },
+            new Border { Padding = new Thickness(36, 32, 36, 26), Child = main });
+        saveTimer.Tick += (_, _) => Save();
+        Closing += (_, e) =>
+        {
+            if (busy != null) { closing = e.Cancel = true; busy.Cancel(); }
+            else if (child != null) { e.Cancel = true; StopOwnedAndClose(); }
+            else Save();
+        };
+        Opened += (_, _) =>
+        {
+            ShowPage(plan.Page);
+            if (setup.Warning != null) message.Text = setup.Warning;
+        };
+    }
+
+    void Save()
+    {
+        saveTimer.Stop();
+        try { setup.Save(plan); }
+        catch (Exception ex) { message.Text = "Could not save progress. " + ex.Message; }
+    }
+
+    void Changed()
+    {
+        plan.Complete = false;
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    void Heading(string caption, string title, string description)
+    {
+        body.Children.Add(Stack(8, Text(caption.ToUpperInvariant(), 12, Mint, true),
+            Text(title, 30, White, true), Text(description, 15, Muted)));
+        body.Children.Add(new Border { Height = 2 });
+    }
+
+    void Footer(Control left, Control right)
+    {
+        footer.Children.Clear();
+        footer.Children.Add(GridOf("*,Auto", left, right));
+    }
+
+    void ShowPage(Step step)
+    {
+        plan.Page = step;
+        if (step != Step.Review) plan.QuickReview = false;
+        Save();
+        message.Text = "";
+        rail.Children.Clear();
+        body.Children.Clear();
+        scroll.Offset = default;
+        string[] names = ["Get started", "Installation", "PC client", "Game data", "Review"];
+        for (var i = 0; i < names.Length; i++)
+        {
+            var active = (int)step == i;
+            var color = active ? Mint : Muted;
+            rail.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(8), Background = Ink(active ? "#153637" : "#0C1521"),
+                Padding = new Thickness(14, 11), Child = Row(14,
+                    Text($"0{i + 1}", 12, active ? Mint : "#8193A8", true), Text(names[i], 15, color, active))
+            });
+        }
+        rail.Children.Add(new Border { Padding = new Thickness(14, 15),
+            Child = Text("Workspace", 15, step == Step.Home ? Mint : Muted, true) });
+        switch (step)
+        {
+            case Step.Welcome: Welcome(); break;
+            case Step.Install: Installation(); break;
+            case Step.Client: Client(); break;
+            case Step.Data: Data(); break;
+            case Step.Review: Review(); break;
+            case Step.Home: Dashboard(); break;
+        }
+    }
+
+    void Welcome()
+    {
+        Heading("Setup guide   /   01", "Set up your workspace",
+            "Choose how to install D3Sanctuary. You can close this guide and pick up where you left off.");
+        var options = new[]
+        {
+            ("Express setup", "Install the included development build for this user. Works offline."),
+            ("Custom setup", "Choose where to install the included server."),
+            ("Use an existing installation", "Connect a trusted D3Sanctuary executable you already have."),
+            ("Developer setup", "Build from a local source checkout using CMake and Visual Studio.")
+        };
+        for (var i = 0; i < options.Length; i++)
+        {
+            var mode = (Route)i;
+            var selected = plan.Mode == mode;
+            var title = Text(options[i].Item1, 16, White, true);
+            var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Welcome); });
+            option.HorizontalAlignment = HorizontalAlignment.Stretch;
+            option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            option.Padding = new Thickness(0);
+            option.Content = Panel(GridOf("32,*", Text(selected ? "●" : "○", 19, selected ? Mint : Muted),
+                Stack(4, GridOf("*,Auto", title, Text(i == 0 ? "RECOMMENDED" : "", 11, Gold, true)),
+                    Text(options[i].Item2, 14, Muted))), selected);
+            body.Children.Add(option);
+        }
+        body.Children.Add(Text("Setup prepares a local test instance. Game support is still in development.", 13, Muted));
+        var express = plan.Mode == Route.Express;
+        var actions = Row(10, Button(express ? "Step by step" : "Continue  →", () => ShowPage(Step.Install), !express));
+        if (express) actions.Children.Add(Button("Review Express setup  →", () =>
+        {
+            plan.QuickReview = true;
+            ShowPage(Step.Review);
+        }, true));
+        Footer(Button("Save & exit", Close), actions);
+    }
+
+    void Field(string label, string value, Action<string> set, bool file = false, Action<string>? picked = null)
+    {
+        var input = new TextBox { Text = value, PlaceholderText = file ? "Choose an executable" : "Choose a folder",
+            VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 40 };
+        input.TextChanged += (_, _) => { var current = input.Text?.Trim() ?? ""; if (value != current)
+            { value = current; set(current); Changed(); } };
+        var browse = Button("Browse…", async () =>
+        {
+            try
+            {
+                var path = file
+                    ? (await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = label,
+                        FileTypeFilter = [new FilePickerFileType("D3Sanctuary") { Patterns = ["d3sanctuary.exe"] }] }))
+                        .FirstOrDefault()?.TryGetLocalPath()
+                    : (await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = label }))
+                        .FirstOrDefault()?.TryGetLocalPath();
+                if (path == null) return;
+                input.Text = path;
+                set(path);
+                Changed();
+                picked?.Invoke(path);
+            }
+            catch (Exception ex) { message.Text = ex.Message; }
+        });
+        body.Children.Add(Stack(7, Text(label, 14, White, true),
+            GridOf("*,10,Auto", input, new Border(), browse)));
+    }
+
+    void Installation()
+    {
+        Heading("Setup guide   /   02", "Install D3Sanctuary", plan.Mode switch
+        {
+            Route.Existing => "Select a trusted executable. It will be run in place after you confirm setup.",
+            Route.Developer => "Only select source code you trust. The build runs locally and uses a separate build folder.",
+            _ => "The management server is included. No downloads, developer tools or administrator access required."
+        });
+        if (plan.Mode == Route.Custom) Field("Install in a dedicated folder", plan.Folder, v => plan.Folder = v);
+        if (plan.Mode == Route.Existing) Field("Server executable", plan.Existing, v => plan.Existing = v, true);
+        if (plan.Mode == Route.Developer) Field("D3Sanctuary source folder", plan.Source, v => plan.Source = v);
+        if (plan.Mode == Route.Express) body.Children.Add(Panel(Stack(6, Text("Installation folder", 15, White, true),
+            Text(setup.DefaultFolder, 14, Muted))));
+        body.Children.Add(Panel(Stack(9, Text("System check", 16, White, true),
+            Text("✓   Windows x64", 14, Mint), Text("✓   Desktop runtime included", 14, Mint),
+            Text(plan.Mode switch { Route.Developer => "Next we’ll check for CMake and the source files.",
+                Route.Existing => "Next we’ll check your selection.", _ => "Next we’ll check storage and write access." }, 14, Muted))));
+        body.Children.Add(Text("Your private instance stays separate from the game installation.", 14, Muted));
+        Footer(Button("Back", () => ShowPage(Step.Welcome)), Button("Check & continue  →", () =>
+            Check(() => setup.CheckInstall(plan), Step.Client), true));
+    }
+
+    void Client()
+    {
+        Heading("Setup guide   /   03", "Find your PC client",
+            "Optional. Choose an existing Windows installation to verify its version and storage. Your game files stay untouched.");
+        Field("Diablo III folder", plan.Pc, v => plan.Pc = v);
+        body.Children.Add(Panel(Stack(7, Text("What to look for", 15, White, true),
+            Text("Select the folder containing the game and Data. This build checks Windows version 2.8.0.99920.", 14, Muted))));
+        body.Children.Add(Button("Skip PC client", () => { plan.Pc = ""; Changed(); ShowPage(Step.Data); }));
+        Footer(Button("Back", () => ShowPage(Step.Install)), Button("Continue  →", () =>
+            Check(() => Sources.CheckPc(plan.Pc), Step.Data), true));
+    }
+
+    void Data()
+    {
+        Heading("Setup guide   /   04", "Choose game data",
+            "Optional. Select prepared console folders, your own packs, both, or neither. This step checks the layout only.");
+        var choices = Row(8);
+        foreach (var platform in new[] { "None", "Switch", "PS4" })
+            choices.Children.Add(Button(platform, () =>
+            {
+                if (plan.Platform != platform) { plan.Base = ""; plan.Update = ""; }
+                plan.Platform = platform;
+                Changed();
+                ShowPage(Step.Data);
+            }, plan.Platform == platform));
+        body.Children.Add(choices);
+        if (plan.Platform != "None")
+            Field(plan.Platform == "PS4" ? "PS4 base or merged folder" : "Switch romfs or parent folder",
+                plan.Base, v => plan.Base = v, picked: path =>
+                {
+                    if (plan.Platform == "PS4") { plan.Update = Sources.SuggestUpdate(path); ShowPage(Step.Data); }
+                });
+        if (plan.Platform == "PS4") Field("Separate 2.7.7 update  ·  leave blank if merged", plan.Update, v => plan.Update = v);
+        Field("Custom data packs  ·  optional", plan.Packs, v => plan.Packs = v);
+        body.Children.Add(Text("Choose a folder of JSON packs for any data category. You can inspect the records after setup. Packs are not used by the server yet.", 14, Muted));
+        body.Children.Add(Button("Skip all game data", () =>
+        {
+            plan.Platform = "None"; plan.Base = plan.Update = plan.Packs = ""; Changed(); ShowPage(Step.Review);
+        }));
+        Footer(Button("Back", () => ShowPage(Step.Client)), Button("Review setup  →", () =>
+            Check(() => Sources.CheckData(plan), Step.Review), true));
+    }
+
+    void Check(Action action, Step next) =>
+        Run("Checking your selection…", token => Task.Run(action, token), () => ShowPage(next));
+}

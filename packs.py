@@ -125,8 +125,12 @@ if __name__ == "__main__":
     try:
         if args.folder is None:
             from sanctuary import HOME
-            profile = HOME / "sources.json"
-            if not profile.exists() or not (folder := read_json(profile).get("packs")):
+            profile = HOME / "setup-v1.json"
+            if not profile.exists():
+                profile = HOME / "sources.json"
+            selected = read_json(profile) if profile.exists() else {}
+            folder = selected.get("Packs", selected.get("packs"))
+            if not folder:
                 raise ValueError("Choose custom packs in Data setup or pass a folder.")
             args.folder = Path(folder)
         data = load_packs(args.folder)

@@ -1,45 +1,53 @@
 # D3TownPortal
 
-A Windows desktop launcher for D3Sanctuary's management CLI v1. Use it to build the CLI, set up one local instance and check that it starts and stops. The offline tests need no game installation.
-
-**Play stays disabled.** A synthetic process reports a heartbeat. The CLI cannot yet verify a retail client or report a ready world. This launcher does not run the separate loopback listener or headless probe, manage saves or connect to online services.
+A Windows x64 desktop setup guide for D3Sanctuary. The packaged app includes Avalonia, the .NET runtime and a local development build of Sanctuary's management CLI. It can set up and test a private instance offline. Gameplay is still in development.
 
 ## First run
 
-1. Install Python 3.10+ with Tcl/Tk and the `python` command on PATH. There are no pip dependencies.
-2. Keep trusted D3TownPortal and D3Sanctuary checkouts side by side, or have a trusted management executable available.
-3. Double-click **Launch.cmd** or run `python portal.py`. The launcher automatically runs **Check** on a discovered executable.
-4. The data wizard opens on first launch. For a quick demo clear the PC field, select **None**, choose [examples/packs](examples/packs) and click **View records** on the review page. Search for `patrol` to see the summer override. **Finish** saves choices locally. **Cancel** leaves the previous profile untouched.
-5. If needed, choose **Browse** for an existing `d3sanctuary.exe` or **Build from source** for the sibling checkout. Building needs CMake 3.20+ and a C++17 compiler. Visual Studio 2022 Build Tools with Desktop development with C++ and CMake tools works. The build targets only `d3sanctuary` under `build/sanctuary`. Look in that directory for `build.log` on failure.
-6. Choose **Set up instance** when prompted, then **Start synthetic**. Expect “Synthetic process running”. **Stop** requests an orderly shutdown. Closing the window stops a process started here. An instance discovered already running stays up unless you explicitly select **Stop**.
+1. Open **D3TownPortal.exe**. In a locally packaged checkout it lives in `dist\`. You can copy that one file to another folder. No terminal, Python, Git, compiler or separate .NET installation is needed to use Express.
+2. Choose **Review Express setup**. Check the proposed location. Use **Edit** to add optional data or **Fix** to correct a problem.
+3. Choose **Finish setup**. TownPortal verifies the installed file, runs the management setup and health checks, then tests a 120-tick offline simulation. **Setup complete** means the local workspace is configured. It does not indicate a playable game.
 
-## Data setup
+Choose **Step by step** for a guided walkthrough. Closing the guide saves your current page and choices on this computer. Reopening it returns to that point. If you cancel during installation, retry from Review. Setup rechecks completed work and reuses an identical installed executable.
 
-Reopen **Data setup** to edit or recheck sources. The wizard saves paths in `%LOCALAPPDATA%\D3TownPortal\sources.json`. Use private folders outside Git. Keep game data, custom files, logs and profiles private.
+## Installation choices
 
-| Source | What to select | What TownPortal checks |
-| --- | --- | --- |
-| Windows (optional) | Installation containing `.build.info` | Suggests standard install locations. Runs the sibling's `tools/data_inventory.py` to check build metadata and storage. |
-| Switch | Updated 2.7.7 `romfs` or its parent | Requires nonempty `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. Tested with synthetic folders only. |
-| PS4 | Merged folder, or a base plus its matching 2.7.7 update | For split folders both have `CPKs` and the update also has `Update/CPKs`. Browse suggests adjacent `-patch` or `-UPDATE` folders. Different CUSA IDs in the two folder names are rejected. |
-| Custom | A folder of [data packs](PACKS.md) | Checks structure and conflicts, resolves records and previews the result. Works without either console. |
+| Option | What happens |
+| --- | --- |
+| Express | Uses the included management build under `%LOCALAPPDATA%\D3TownPortal\Server`. |
+| Custom | Installs the same build in a dedicated writable folder you choose. |
+| Existing | Runs a trusted `d3sanctuary.exe` in place after confirmation. |
+| Developer | Builds the management target from a trusted local D3Sanctuary checkout with CMake and Visual Studio C++ tools. |
 
-Use already prepared folders. The wizard does not extract game images. The marker is a layout check only. It cannot authenticate the platform, patch contents or exact version. The PS4 path follows the base/update precedence documented in NSD3Recomp's `docs/PS4-ONLY.md`. No Recomp code is required.
+Express and Custom compare SHA-256 hashes of the embedded and installed files. This checks copy integrity. It does not authenticate the publisher. TownPortal refuses to overwrite an unrelated executable. When repairing a changed copy of the same managed build, it first preserves the old file with a `.bak` suffix. If a different build is present, choose Existing or install into another folder.
 
-**Test console server** runs the sibling's optional `tools/local_server_smoke.py` against the full host. See D3Sanctuary's `docs/LOCAL-SERVER-TEST.md` for the separate host build. Split PS4 input uses a temporary directory of links with updates taking precedence. Use a merged folder if symlinks are unavailable and the files and temporary folder cannot share hard links. The host reads these inputs in place. Custom packs and PC data are excluded from this check.
+The current package is an unsigned development build. It does not contact a release feed or automatically update. No game data is bundled.
 
-Local PS4 testing found 50 base archives after merging and 85 patch archives. Both merged and split runs failed the full smoke test. The merged host reported `AppInitialize` with code `c000001d`. These counts are observations, not requirements. A failed test still allows saving paths. Neither saving nor a successful smoke test enables Play.
+## Optional sources
 
-Try **Run marker test** or **Run walk test** before or after setup. Each runs a separate 120-tick simulation. The marker ends at [5, 1] after four moves. The walk ends at [3, 0] after seven moves and five rejections.
+- **PC client** checks default Windows installation folders, the active 2.8.0.99920 manifest, storage configuration, indexes and archives. Skip if you have another version.
+- **Switch** accepts a prepared 2.7.7 `romfs` or its parent.
+- **PS4** accepts a merged folder or separate matching base and update folders. Browse suggests adjacent `-patch` and `-UPDATE` directories. The update takes precedence for overlapping archive names.
+- **Custom packs** work with or without console folders. Select a directory containing [schema 1 packs](PACKS.md). Use **View records** in the workspace to inspect the resolved values. Try [the examples](examples/packs) and search for `patrol`.
 
-## Local state and recovery
+Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. This checks the layout only. No extraction, retail launch or console host test runs during setup. The management instance uses synthetic data. It cannot consume custom packs yet.
 
-Browse and Build remember the executable in `%LOCALAPPDATA%\D3TownPortal\executable.txt`. Otherwise discovery checks the launcher build first, then the sibling's staged, Release and single-configuration builds. Rebuild after changing the sibling source. Only use checkouts and executables you trust.
+## Local workspace
 
-Management data lives in `%LOCALAPPDATA%\D3TownPortal\instances\default`. Only the CLI manages its files. The launcher reads JSON events from the foreground process and checks status every two seconds while running. After a failure, use **Check** to refresh health before restarting. Never remove lock files to recover an instance.
+**Recheck** verifies the installed server and sources. **Change setup** opens the guide. **Advanced tools** provides the marker and walk simulations, synthetic process controls and access to local settings. Stop the process started here before changing installation paths. Closing the app requests shutdown of a process it started.
 
-## Development
+Settings are under `%LOCALAPPDATA%\D3TownPortal`. The guide saves a single workspace in `setup-v1.json`. The instance uses `instances\default`. The first run imports earlier `sources.json` and `executable.txt` choices when available. Keep this folder private. Never remove instance lock files to force a restart.
 
-Run `python -m unittest -v` from this directory. The protocol test runs independently. The integration tests require a discoverable build and a desktop with Tk. They use temporary directories, exercise the real process and drive a hidden window. They skip if no build is discovered.
+## Build from source
 
-The sibling checkout documents the launcher contract in `docs/MANAGEMENT.md` and project boundaries in `docs/PLAN.md`. Keep binaries, private data, build logs and game assets out of Git.
+This repository contains source code. Packaging requires Windows x64, the .NET 10 SDK, CMake 3.20+, Visual Studio Desktop development with C++, and a trusted D3Sanctuary checkout. Place the two repositories side by side or pass `-Source` to the script.
+
+```powershell
+.\Build.ps1 -Test
+```
+
+The script builds only the independent management target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
+
+The C# checks exercise synthetic source fixtures, collision protection, repair, resume, pack resolution, management commands and the Avalonia controls in a headless window. Run the compiled checks with `--pc` to inspect a locally detected PC client or `--developer` to exercise a real CMake build from the sibling checkout.
+
+The original Python prototype is retained for comparison and optional full-host diagnostics. Its independent **Test console server** action requires the sibling's `tools/local_server_smoke.py` and full host. The last PS4 checks failed during initialization. The packaged desktop application has no Python dependency.
