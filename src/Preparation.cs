@@ -48,7 +48,7 @@ public sealed class Preparation(string home)
         return new { info.FullName, info.Length, Modified = info.LastWriteTimeUtc.Ticks, Gzip = payload };
     }
 
-    public static byte[] ConsoleData(Plan plan, out string detail, CancellationToken token = default)
+    public static byte[] ConsoleData(Plan plan, out string detail, CancellationToken token = default, Action<byte[]>? manifest = null)
     {
         var inventory = plan.Platform == "None" ? null : Sources.InspectConsole(plan);
         var path = plan.ConsoleIndex != "" ? plan.ConsoleIndex : inventory?.FindIndex() ?? "";
@@ -74,14 +74,16 @@ public sealed class Preparation(string home)
         if (inventory?.Loose == true) detail = $"Loose data  ·  {definitions.Count:N0} files  ·  {definitions.Keys.Select(LooseFiles.Id).Distinct().Count():N0} IDs";
         detail += records.Count == 0 ? "  ·  No ID index" : $"  ·  {records.Count:N0} indexed records";
         token.ThrowIfCancellationRequested();
+        if (manifest != null) manifest(ProviderManifest.Console(plan.Platform, records, definitions));
         return JsonSerializer.SerializeToUtf8Bytes(new { Schema = 2, plan.Platform, Selected = inventory?.Selected, Archives = archives,
             Definitions = definitions.ToDictionary(d => d.Key, d => BuildDefinition(d.Key, d.Value, token)),
             Index = path, Records = records, Unlisted = unlisted });
     }
 
-    public static byte[] Packs(Plan plan, out string detail)
+    public static byte[] Packs(Plan plan, out string detail, Action<byte[]>? manifest = null)
     {
         var data = Catalog.Resolve(plan);
+        if (manifest != null) manifest(ProviderManifest.Packs(data));
         detail = $"{data.Enabled} of {data.Layers.Count} enabled  ·  {data.Winners.Count} records";
         var records = data.Winners.Values.Select(r => new
         {
@@ -93,6 +95,7 @@ public sealed class Preparation(string home)
             Priority = data.Layers.Where(l => l.Enabled).Select(l => l.Pack.Name), Records = records });
     }
 
+    public const string ConsoleMap = "console.d3p", PackMap = "packs.d3p";
     public const string ConsoleFile = "console.json", PackFile = "packs.json";
     public void Run(Plan plan, IProgress<string> progress, CancellationToken token,
         bool console = true, bool packs = true)
@@ -101,14 +104,20 @@ public sealed class Preparation(string home)
         if (console && (plan.Platform != "None" || plan.ConsoleIndex != ""))
         {
             progress.Report(plan.Platform == "Loose" ? "Building gameplay records and linking media…" : "Building the game file list and indexing loose definitions…");
-            Publish(ConsoleFile, ConsoleData(plan, out _, token), token);
+            byte[] map = [];
+            Publish(ConsoleFile, ConsoleData(plan, out _, token, bytes => map = bytes), token);
+            Publish(ConsoleMap, map, token);
         }
+        else if (console) Publish(ConsoleMap, ProviderManifest.Empty, token);
         token.ThrowIfCancellationRequested();
         if (packs && plan.Packs != "")
         {
             progress.Report("Resolving enabled packs and verifying custom records…");
-            Publish(PackFile, Packs(plan, out _), token);
+            byte[] map = [];
+            Publish(PackFile, Packs(plan, out _, bytes => map = bytes), token);
+            Publish(PackMap, map, token);
         }
+        else if (packs) Publish(PackMap, ProviderManifest.Empty, token);
     }
 
     void Publish(string name, byte[] bytes, CancellationToken token)

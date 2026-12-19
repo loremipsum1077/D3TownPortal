@@ -48,7 +48,13 @@ Gameplay records such as `Monster/10.mon`, `Worlds/102100.wrl` and `GameBalance/
 
 Keep `%LOCALAPPDATA%\D3TownPortal\prepared` private. It holds local paths, indexed names and IDs, and winning pack values in separate console and pack JSON files. Archives and external resources stay in place and are tracked by path, size and modification time. Disconnecting a source leaves its inactive catalog on disk. Data Coverage reads the current sources directly.
 
-Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. Setup reads file directories, loose gameplay definitions and any supplied index. It does not decode archive payloads, launch the retail game or test the console host. The management instance uses synthetic data. It cannot consume custom packs yet.
+Console checks cover nonempty archives, `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. Setup reads file directories, loose gameplay definitions and any supplied index. It does not decode archive payloads, launch the retail game or test the console host. The simulation still uses synthetic data. Sanctuary can load individual saved records through its data provider.
+
+### Test a record in Sanctuary
+
+After saving, open **Diagnostics → Check data**. Leave the field empty to see totals, or enter a record key such as `behavior/patrol` or `sno.25/10`. The bundled management executable reads the selected record and reports its source type and size. A missing winning file raises an error. Disable that provider to use the next source. An indexed ID alone supplies no bytes.
+
+The private `prepared` folder includes `console.d3p` and `packs.d3p`. They contain absolute file references and pack values. Keep the original folders connected. If you have an earlier managed build, use **Setup → Custom** with an empty installation folder to install the new executable. Use **Home → Recheck → Prepare data** to update an existing workspace.
 
 ## Local workspace
 

@@ -153,6 +153,17 @@ try
     }
     var prep = new Preparation(PathOf("prepared-test"));
     prep.Run(console, events, token);
+    string Probe(string key) => Processes.CheckData(path, prep.Folder, key, token).GetAwaiter().GetResult();
+    Expect(Probe("sno.25/10").Contains("Pack value  ·  Bytes loaded 1  ·  Sources 3"),
+        "native provider resolves two packs above original loose data");
+    Fails(() => Probe("sno.25/20"), "native provider reports indexed only");
+    var disabled = console.Copy();
+    disabled.PackOrder = [new("01.json", false), new("02.json", false)];
+    prep.Run(disabled, events, token, console: false);
+    Expect(Probe("sno.25/10").StartsWith("Loose file"), "disabling both packs restores original");
+    prep.Run(new Plan(), events, token);
+    Fails(() => Probe("sno.25/10"), "disconnect clears provider mappings");
+    prep.Run(console, events, token);
     var preparedConsole = Path.Combine(prep.Folder, Preparation.ConsoleFile);
     var preparedPacks = Path.Combine(prep.Folder, Preparation.PackFile);
     using (var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(preparedPacks)))
@@ -248,8 +259,28 @@ try
     {
         var root = Path.GetFullPath(args[looseAt + 1]);
         var export = new Plan { Base = root, Platform = Sources.DetectPlatform(root) };
-        var bytes = Preparation.ConsoleData(export, out var detail);
+        byte[] nativeMap = [];
+        var bytes = Preparation.ConsoleData(export, out var detail, token, map => nativeMap = map);
         var built = System.Text.Json.JsonSerializer.Deserialize<GameCatalog>(bytes)!;
+        var scratch = Directory.CreateTempSubdirectory("provider-");
+        try
+        {
+            File.WriteAllBytes(Path.Combine(scratch.FullName, Preparation.ConsoleMap), nativeMap);
+            var sample = built.Definitions.FirstOrDefault(p => p.Value.Gzip != null);
+            if (sample.Key != null)
+            {
+                string Load() => Processes.CheckData(path, scratch.FullName, sample.Key, token).GetAwaiter().GetResult();
+                Expect(Load().StartsWith("Loose file"), "native provider reads and validates a real loose gameplay record");
+                var parts = sample.Key.Split('/');
+                var packJson = new { schema = 1, pack = "test", datasets = new Dictionary<string, object> {
+                    [parts[0]] = new Dictionary<string, object> { [parts[1]] = new { value = 42 } } } };
+                File.WriteAllText(Path.Combine(scratch.FullName, "override.json"), System.Text.Json.JsonSerializer.Serialize(packJson));
+                Preparation.Packs(new Plan { Packs = scratch.FullName }, out _,
+                    map => File.WriteAllBytes(Path.Combine(scratch.FullName, Preparation.PackMap), map));
+                Expect(Load().StartsWith("Pack value"), "native provider overrides real gameplay record with a synthetic value");
+            }
+        }
+        finally { scratch.Delete(true); }
         Expect(export.Platform == "Loose" && built.Archives.Length == 0 && built.Definitions.Count > 0,
             $"{detail} · {built.Definitions.Values.Count(d => d.Gzip != null)} gameplay records built");
     }
@@ -454,6 +485,10 @@ try
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "summer", "disabled layer skipped");
     Click("Diagnostics");
     Wait(() => Find("Run checks") != null, "diagnostics");
+    Click("Check data");
+    Wait(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("indexed without files") == true),
+        "diagnostics reads saved native provider totals");
+    Capture("provider");
     Click("Settings");
     SetAdvanced(true);
     Expect(ui.Load().Advanced, "advanced preference saved");

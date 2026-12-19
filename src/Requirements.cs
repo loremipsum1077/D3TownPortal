@@ -53,18 +53,28 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
         var preparation = new Preparation(setup.Home);
         bool stale = false;
-        string Status(string name, byte[] bytes, string detail)
+        string Status(string name, byte[] bytes, string detail, bool mapped)
         {
-            if (preparation.Current(name, bytes)) return detail + "  ·  Prepared";
+            if (mapped && preparation.Current(name, bytes)) return detail + "  ·  Prepared";
             stale = true;
             return detail + "  ·  Needs preparation";
         }
         var console = Requirement.Inspect("Console data", () =>
-            Status(Preparation.ConsoleFile, Preparation.ConsoleData(plan, out var detail, token), detail),
+        {
+            bool mapped = false;
+            var bytes = Preparation.ConsoleData(plan, out var detail, token,
+                map => mapped = preparation.Current(Preparation.ConsoleMap, map));
+            return Status(Preparation.ConsoleFile, bytes, detail, mapped);
+        },
             plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
         var packs = Requirement.Inspect("Custom packs", () =>
-            Status(Preparation.PackFile, Preparation.Packs(plan, out var detail), detail), plan.Packs != "");
+        {
+            bool mapped = false;
+            var bytes = Preparation.Packs(plan, out var detail,
+                map => mapped = preparation.Current(Preparation.PackMap, map));
+            return Status(Preparation.PackFile, bytes, detail, mapped);
+        }, plan.Packs != "");
         return new(server, instance, client, console, packs, running) { NeedsPreparation = stale };
     }
 }

@@ -190,6 +190,28 @@ public sealed partial class MainWindow
                 Text(label, 14, item.Passed ? Gold : item.State == RequirementState.Skipped ? Muted : Amber, true)),
                 Text(item.Detail, 14, Muted), new Border { Height = 1, Background = Ink("#413227") }));
         }
+        if (checks.Server.Passed && !checks.NeedsPreparation && checks.ConsoleData.State != RequirementState.Missing && checks.Packs.State != RequirementState.Missing &&
+            (checks.ConsoleData.Passed || checks.Packs.Passed))
+        {
+            var key = new TextBox { PlaceholderText = "Optional record key, e.g. sno.25/10 or behavior/patrol" };
+            var result = Text("Leave blank for totals or enter a key to load one record.", 13, Muted);
+            body.Children.Add(Panel(Stack(7, Text("Sanctuary data provider", 15, Ivory, true),
+                GridOf("*,10,Auto", key, new Border(), Button("Check data", () =>
+                {
+                    var record = key.Text?.Trim() ?? "";
+                    var summary = "";
+                    result.Text = "Checking…";
+                    Run("Reading the saved data selection…", async token =>
+                    {
+                        setup.CheckExecutable(plan);
+                        try
+                        {
+                            summary = await Processes.CheckData(plan.Installed, new Preparation(setup.Home).Folder, record, token);
+                        }
+                        catch (InvalidDataException ex) { summary = ex.Message; }
+                    }, () => result.Text = summary);
+                })), result)));
+        }
         body.Children.Add(Button("Copy status summary", async () =>
         {
             try

@@ -106,8 +106,8 @@ public sealed partial class MainWindow : Window
         if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
         sidebarBottom.Children.Add(Text("Development build   /   0.1", 12, Muted));
         body.Children.Clear();
-        body.Spacing = step == Step.Home && section == Section.Coverage ? 8 : 13;
-        body.Margin = step == Step.Home && section == Section.Coverage ? new Thickness(0, 0, 14, 0) : default;
+        body.Spacing = step == Step.Home && section is Section.Coverage or Section.Diagnostics ? 8 : 13;
+        body.Margin = step == Step.Home && section is Section.Coverage or Section.Diagnostics ? new Thickness(0, 0, 14, 0) : default;
         footer.Children.Clear();
         scroll.Offset = default;
         if (step == Step.Home)
@@ -296,7 +296,7 @@ public sealed partial class MainWindow : Window
             Field("Matching index  ·  optional if detected", plan.ConsoleIndex, v => plan.ConsoleIndex = v, index: true);
         if (plan.Platform == "PS4") Field("Separate 2.7.7 update  ·  leave blank if merged", plan.Update, v => plan.Update = v);
         Field("Custom data packs  ·  optional", plan.Packs, v => { plan.Packs = v; plan.PackOrder = []; });
-        body.Children.Add(Text("Choose a folder of JSON packs for any data category. You can inspect the records after setup. Packs are not used by the server yet.", 14, Muted));
+        body.Children.Add(Text("Choose a folder of JSON packs for any data category. After setup, use Diagnostics to test record loading in Sanctuary.", 14, Muted));
         body.Children.Add(Button("Skip all game data", () =>
         {
             plan.Platform = "None"; plan.Base = plan.Update = plan.Packs = plan.ConsoleIndex = ""; plan.PackOrder = []; Changed(); ShowPage(Step.Review);

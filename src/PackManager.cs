@@ -244,7 +244,7 @@ public sealed partial class MainWindow
             grid.Children.Add(Stack(9, Text(game != null ? "Prepared game files" : group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
                 : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
                 Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Values.Count(f => f.Gzip != null):N0} definitions built", 14, Muted),
-                Text(game == null ? "Projected sources only. The server does not load these packs yet."
+                Text(game == null ? "Preview only. Save changes and use Diagnostics to test a record in Sanctuary."
                     : game.Archives.Length == 0 ? "Gameplay definitions are built locally. Media stays linked to the original files."
                     : "Archive searches show file names. Only loose gameplay definitions include record data.", 13, Muted),
                 tabs, filter, new Border { Height = 2 }));

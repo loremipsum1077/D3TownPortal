@@ -92,4 +92,36 @@ public static class Processes
         var result = await Run(path, args, 15, token);
         return Decode(result.Output, command, result.Exit);
     }
+
+    public static async Task<string> CheckData(string exe, string folder, string key, CancellationToken token)
+    {
+        if (key != "" && (!key.Contains('/') || key.Length > 512))
+            throw new InvalidDataException("Enter a key such as sno.25/10 or behavior/patrol.");
+        string[] args = key == "" ? ["data", "--data-dir", folder, "--json"]
+            : ["data", "--data-dir", folder, "--record", key, "--json"];
+        var result = await Run(exe, args, 30, token);
+        using var doc = JsonDocument.Parse(result.Output);
+        var root = doc.RootElement;
+        if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "data"
+            || root.GetProperty("code").GetString() == "invalid_arguments")
+            throw new InvalidDataException("This server lacks the data provider. Install the included build into a new Custom folder.");
+        int Count(string field) => root.GetProperty(field).GetInt32();
+        if (result.Exit != 0 || !root.GetProperty("ok").GetBoolean())
+            throw new InvalidDataException(root.GetProperty("code").GetString() switch
+            {
+                "indexed_only" => "This ID is indexed but has no loose file or enabled pack.",
+                "record_missing" => "No record with this key. Check the spelling and enabled packs.",
+                "record_unreadable" => "The selected file could not be loaded. Check the original file and prepare the data again.",
+                "invalid_arguments" => "Enter a key such as sno.25/10 or behavior/patrol.",
+                _ => "Recheck the workspace and prepare the data again."
+            });
+        if (key == "")
+            return $"{Count("custom"):N0} custom  ·  {Count("loose"):N0} loose  ·  {Count("missing"):N0} indexed without files";
+        var provider = root.GetProperty("state").GetString() switch
+        {
+            "loose" => "Loose file", "pack_json" => "Pack value", "pack_file" => "Pack file",
+            _ => throw new InvalidDataException("Unknown provider response.")
+        };
+        return $"{provider}  ·  Bytes loaded {Count("bytes"):N0}  ·  Sources {Count("providers")}";
+    }
 }

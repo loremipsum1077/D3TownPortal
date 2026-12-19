@@ -2,7 +2,7 @@
 
 A pack can supply any category and record ID. No category list is built into the loader. Use JSON values for structured data or a relative file reference for another format. Packs are data only. TownPortal never runs scripts from them.
 
-The working features are resolution, validation of the pack structure and inspection. Gameplay requires a consumer that interprets each category. The current full host expects console archives and its experimental replacement interface expects native definitions. A JSON pack cannot replace that dependency today. A behavior record can describe decisions, but it takes a server implementation to execute them.
+The working features are resolution, pack structure validation, inspection and on-demand record loading in Sanctuary through **Diagnostics → Check data**. Gameplay requires a consumer that interprets each category. The current full host expects console archives and its experimental replacement interface expects native definitions. A JSON pack cannot replace that dependency today. A behavior record can describe decisions, but it takes a server implementation to execute them.
 
 ## Author a pack
 
