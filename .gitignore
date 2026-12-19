@@ -1,0 +1,11 @@
+/build/
+__pycache__/
+*.py[cod]
+*.exe
+*.dll
+*.log
+.venv/
+.vscode/
+*.dmp
+.env
+/local/
