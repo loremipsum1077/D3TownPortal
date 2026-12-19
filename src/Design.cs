@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 
 namespace TownPortal;
 
@@ -78,29 +80,44 @@ static class Design
         button.Click += (_, _) => action();
         return button;
     }
-}
 
-// Concentric portal, compass points and a mountain silhouette for the navigation rail.
-public sealed class PortalArt : Control
-{
-    public override void Render(DrawingContext ctx)
+    static readonly Lazy<Bitmap> Portal = new(() =>
     {
-        var center = new Point(116, 86);
-        for (int n = 0; n < 34; n++)
+        using var stream = AssetLoader.Open(new Uri("avares://D3TownPortal/Assets/GothicPortal.png"));
+        return Bitmap.DecodeToWidth(stream, 512, BitmapInterpolationMode.HighQuality);
+    });
+
+    public static Border PortalArt()
+    {
+        var image = new Image
         {
-            var r = 83 - 2 * n;
-            ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(7, 215, 47, 9)), null, center, r, r);
-        }
-        foreach (var r in new[] { 43, 47, 58, 74 })
-            ctx.DrawEllipse(null, new Pen(Design.Ink(r == 47 ? Design.Fire : "#773A1A"), 1), center, r, r);
-        for (var i = 0; i < 48; i++)
+            Source = Portal.Value, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Bottom,
+            MaxHeight = 232, IsHitTestVisible = false,
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops = new GradientStops
+                {
+                    new(Colors.Transparent, 0), new(Colors.Black, 0.16),
+                    new(Colors.Black, 0.83), new(Colors.Transparent, 1)
+                }
+            }
+        };
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+        // At short window heights the illustration narrows inside the rail.
+        return new Border
         {
-            var angle = Math.PI * i / 24;
-            Point At(double r) => new(116 + r * Math.Cos(angle), 86 + r * Math.Sin(angle));
-            ctx.DrawLine(new Pen(Design.Ink(i % 6 == 0 ? Design.UiGold : "#A45623")), At(52), At(i % 6 == 0 ? 65 : 55));
-        }
-        ctx.DrawGeometry(Design.Shade(Design.Ivory, Design.Amber), null, Geometry.Parse("M116 40 L121 80 L146 86 L121 92 L116 132 L111 92 L86 86 L111 80 Z"));
-        ctx.DrawGeometry(Design.Ink("#1D100D"), null, Geometry.Parse("M0 112 L33 133 L55 112 L87 148 L111 157 L149 132 L174 101 L185 110 L209 90 L250 117 L250 210 L0 210 Z"));
-        ctx.DrawGeometry(Design.Ink(Design.Shadow), null, Geometry.Parse("M0 125 L34 151 L61 139 L109 170 L137 164 L164 143 L190 151 L235 115 L250 210 L0 210 Z"));
+            Child = image, HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            OpacityMask = new LinearGradientBrush
+            {
+                StartPoint = RelativePoint.TopLeft, EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = new GradientStops
+                {
+                    new(Colors.Transparent, 0), new(Colors.Black, 0.14),
+                    new(Colors.Black, 0.86), new(Colors.Transparent, 1)
+                }
+            }
+        };
     }
 }
