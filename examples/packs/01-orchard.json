@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "pack": "orchard",
+  "datasets": {
+    "behavior": {"patrol": {"value": {"radius": 5, "pauseTicks": 8}}},
+    "monsters": {"beetle": {"value": {"behavior": "patrol", "loot": "garden"}}},
+    "loot": {"garden": {"value": [{"item": "seed", "weight": 3}, {"item": "leaf", "weight": 1}]}},
+    "items": {"seed": {"value": {"cost": 2}}, "leaf": {"value": {"cost": 1}}},
+    "encounters": {"grove": {"value": {"monster": "beetle", "count": 4}}},
+    "balance": {"normal": {"value": {"healthScale": 1.0}}}
+  }
+}

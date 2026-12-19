@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "pack": "summer",
+  "datasets": {
+    "behavior": {"patrol": {"replaces": "orchard", "value": {"radius": 9, "pauseTicks": 3}}},
+    "weather": {"grove": {"value": "sunny"}}
+  }
+}

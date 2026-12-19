@@ -6,6 +6,8 @@ from tkinter import filedialog, messagebox, ttk
 import time
 
 from sanctuary import HOME, SOURCE, Instance, build, discover
+from sources import PROFILE, Selection
+from wizard import Wizard
 
 SETTING = HOME / "executable.txt"
 
@@ -53,11 +55,18 @@ class Portal:
         label("D3SANCTUARY    /    LOCAL INSTANCE", 9)
         self.status = label("Choose an executable or build from the sibling checkout.", 14, "#8de0db")
         self.path = label("No executable selected")
+        self.sources = label("No data sources configured")
+        try:
+            if PROFILE.exists():
+                self.describe(Selection.load())
+        except (OSError, ValueError):
+            self.sources.config(text="Open Data setup to repair the saved profile.")
+        self.wizard_button, = row(("Data setup…", self.open_wizard))
         self.browse, self.build, self.check = row(
             ("Browse…", self.choose), ("Build from source", lambda: self.submit("Build", build)),
             ("Check", lambda: self.submit("Check", self.health)))
         self.setup, self.start, self.stop, self.play = row(
-            ("Set up", lambda: self.submit("Setup", self.configure)),
+            ("Set up instance", lambda: self.submit("Setup", self.configure)),
             ("Start synthetic", lambda: self.submit("Start", self.instance.start)),
             ("Stop", lambda: self.submit("Stop", self.instance.stop)), ("Play", None))
         label("Synthetic mode checks process health only. Play requires a verified client and a ready world.")
@@ -73,6 +82,19 @@ class Portal:
             self.attach(path)
         self.refresh()
         root.after(100, self.tick)
+
+    def describe(self, selection):
+        labels = []
+        if selection.pc:
+            labels.append("Windows")
+        if selection.platform != "None":
+            labels.append(selection.platform)
+        if selection.packs:
+            labels.append("Custom packs")
+        self.sources.config(text="Saved sources  ·  " + (" + ".join(labels) or "Synthetic only"))
+
+    def open_wizard(self):
+        Wizard(self.root, self.pool, self.describe)
 
     def choose(self):
         path = filedialog.askopenfilename(title="Choose a trusted D3Sanctuary executable",
@@ -183,5 +205,7 @@ class Portal:
 
 if __name__ == "__main__":
     window = tk.Tk()
-    Portal(window)
+    app = Portal(window)
+    if not PROFILE.exists():
+        window.after(150, app.open_wizard)
     window.mainloop()
