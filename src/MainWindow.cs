@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
         MinHeight = 570;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Shade("#1D1613", Ash);
-        var side = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto"), ClipToBounds = true };
+        var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ClipToBounds = true };
         void Add(Grid panel, int row, Control c)
         {
             Grid.SetRow(c, row);
@@ -43,8 +43,7 @@ public sealed partial class MainWindow : Window
         Add(side, 0, new Border { Padding = new Thickness(26, 36, 10, 40),
             Child = Stack(5, Text("D3 TownPortal", 23, Gold, true), Text("LOCAL WORKSPACE", 11, UiGold, true)) });
         Add(side, 1, new Border { Padding = new Thickness(15, 0), Child = rail });
-        Add(side, 2, new Border { Background = Shade(Rail, Shadow), Child = PortalArt() });
-        Add(side, 3, new Border { Padding = new Thickness(26, 0, 0, 24), Background = Ink(Shadow),
+        Add(side, 2, new Border { Padding = new Thickness(26, 0, 0, 24),
             Child = Text("Development build   /   0.1", 12, Muted) });
         var main = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
         scroll = new ScrollViewer { Content = body };

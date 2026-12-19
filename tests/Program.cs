@@ -114,10 +114,10 @@ try
     window.Width = window.MinWidth;
     window.Height = window.MinHeight;
     Capture("compact");
-    var art = window.GetVisualDescendants().OfType<Image>().Single(i => i.Source != null);
+    var footer = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text?.StartsWith("Development build") == true);
     var rail = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Workspace");
-    Expect(art.Bounds.Height > 0 && art.TranslatePoint(default, window)!.Value.Y >=
-        rail.TranslatePoint(default, window)!.Value.Y + rail.Bounds.Height, "portal clears navigation at minimum size");
+    Expect(footer.TranslatePoint(default, window)!.Value.Y >=
+        rail.TranslatePoint(default, window)!.Value.Y + rail.Bounds.Height, "footer clears navigation at minimum size");
     window.Width = 1000;
     window.Height = 728;
     Click("Review Express");

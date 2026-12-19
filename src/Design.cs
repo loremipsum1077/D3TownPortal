@@ -88,16 +88,4 @@ static class Design
     });
 
     public static WindowIcon PortalIcon() => new(Portal.Value);
-
-    public static Image PortalArt()
-    {
-        var image = new Image
-        {
-            Source = Portal.Value, Stretch = Stretch.Uniform, MaxHeight = 112,
-            Margin = new Thickness(0, 8, 0, 22), Opacity = 0.85, IsHitTestVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom
-        };
-        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
-        return image;
-    }
 }
