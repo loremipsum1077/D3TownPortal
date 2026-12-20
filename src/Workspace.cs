@@ -10,6 +10,7 @@ namespace TownPortal;
 public sealed partial class MainWindow
 {
     Process? child;
+    string? activeSources;
 
     void CheckRow(string title, string detail, Step page, bool valid)
     {
@@ -26,7 +27,14 @@ public sealed partial class MainWindow
         void CheckOne(string title, Step step, Func<string> check)
         {
             try { CheckRow(title, check(), step, true); }
-            catch (Exception ex) { passed = false; CheckRow(title, ex.Message, step, false); }
+            catch (Exception ex)
+            {
+                var task = step == Step.Client ? Operation.PcClient :
+                    step == Step.Data ? Operation.DataSelection : Operation.ServerFiles;
+                setup.Log.Fail(task, ex);
+                passed = false;
+                CheckRow(title, ex.Message, step, false);
+            }
         }
         CheckOne(plan.Mode + " installation", Step.Install, () =>
         {
@@ -40,7 +48,8 @@ public sealed partial class MainWindow
     void Review()
     {
         Heading("Setup guide   /   05", "Review your setup",
-            "We’ll catalog selected data, configure the server and run an offline test. You can safely repeat these steps.");
+            "We’ll save selected sources, configure the server and run an offline test. You can safely repeat these steps.");
+        body.Children.Add(FindGames());
         var ready = Checklist();
         body.Children.Add(Text("The included server supports local tests only. Setup can finish without a playable game.", 14, Muted));
         var install = Button(ready ? "Finish setup" : "Check again", () =>
@@ -49,13 +58,13 @@ public sealed partial class MainWindow
             plan.Complete = false;
             Save();
             var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-            Run("Preparing your workspace…", token => Task.Run(() => setup.Prepare(plan, reporter, token), token),
+            Run(Operation.Setup, "Preparing your workspace…", token => Task.Run(() => setup.Prepare(plan, reporter, token), token),
                 () => ShowPage(Step.Home));
         }, true);
         Footer(Button("Back", () => ShowPage(plan.QuickReview ? Step.Welcome : Step.Data)), install);
     }
 
-    void Simulate(bool walk) => Run("Running offline test…", async token =>
+    void Simulate(bool walk) => Run(Operation.SanctuarySimulation, "Running offline test…", async token =>
     {
         await setup.Verify(plan, token);
         await Processes.Cli(plan.Installed, setup.Instance, "simulate", token, walk);
@@ -68,8 +77,10 @@ public sealed partial class MainWindow
         try
         {
             process.BeginErrorReadLine();
-            var line = await process.StandardOutput.ReadLineAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(10), token);
-            if (Processes.Decode(line ?? "", "start", 0).Code != "started") throw new IOException("Start failed.");
+            var line = await process.StandardOutput.ReadLineAsync(token).AsTask().WaitAsync(TimeSpan.FromSeconds(90), token);
+            var reply = Processes.Decode(line ?? "", "start", 0);
+            if (reply.Code != "started") throw new IOException("Start failed.");
+            activeSources = reply.Sources;
             child = process;
             _ = Observe(process);
         }
@@ -88,11 +99,13 @@ public sealed partial class MainWindow
             var line = await process.StandardOutput.ReadLineAsync();
             await process.WaitForExitAsync();
             if (Processes.Decode(line ?? "", "start", process.ExitCode).Code != "stopped") throw new IOException();
+            setup.Log.Write(Operation.SanctuaryStop, Outcome.Stopped);
         }
-        catch { message.Text = "The synthetic process exited unexpectedly. Check the instance again."; }
+        catch { setup.Log.Write(Operation.SanctuaryStart, Outcome.Failed, Cause.UnexpectedExit); message.Text = "The synthetic process exited unexpectedly. Check the instance again."; }
         finally
         {
             child = null;
+            activeSources = null;
             process.Dispose();
             if (!closing && busy == null && section is Section.Home or Section.Developer) ShowPage(Step.Home);
         }
@@ -110,20 +123,24 @@ public sealed partial class MainWindow
         if (closing) return;
         closing = true;
         try { await Stop(CancellationToken.None); }
-        catch { if (child is { HasExited: false }) child.Kill(); }
+        catch (Exception e) { setup.Log.Fail(Operation.SanctuaryStop, e); if (child is { HasExited: false }) child.Kill(); }
         child = null;
         Close();
     }
 
-    async void Run(string label, Func<CancellationToken, Task> work, Action done)
+    async void Run(Operation operation, string label, Func<CancellationToken, Task> work, Action done)
     {
         if (busy != null) return;
         Save();
         using var cancel = new CancellationTokenSource();
         busy = cancel;
+        var log = setup.Log;
+        log.Write(operation, Outcome.Started);
         message.Text = label;
-        progress.IsVisible = progress.IsIndeterminate = true;
-        rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = false;
+        progress.IsVisible = true;
+        progress.IsIndeterminate = !preferences.ReduceMotion;
+        progress.Value = preferences.ReduceMotion ? progress.Maximum : 0;
+        selector.IsEnabled = rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = false;
         var previous = footer.Children.FirstOrDefault();
         Footer(new Border(), Button("Cancel", cancel.Cancel));
         var success = false;
@@ -131,21 +148,26 @@ public sealed partial class MainWindow
         {
             await work(cancel.Token);
             success = true;
+            if (operation != Operation.WorkspaceCheck) log.Write(operation, Outcome.Passed);
             message.Text = "";
         }
-        catch (OperationCanceledException) { message.Text = "Stopped. Retry when ready."; }
-        catch (Exception ex) { message.Text = ex.Message; }
+        catch (OperationCanceledException) { log.Write(operation, Outcome.Canceled); message.Text = "Stopped. Retry when ready."; }
+        catch (Exception ex) { log.Fail(operation, ex); message.Text = ex.Message; }
         finally
         {
             busy = null;
             progress.IsVisible = progress.IsIndeterminate = false;
-            rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = true;
+            selector.IsEnabled = rail.IsEnabled = sidebarBottom.IsEnabled = body.IsEnabled = true;
             footer.Children.Clear();
             if (previous != null) footer.Children.Add(previous);
         }
         if (closing)
         {
-            if (success && plan.Page == Step.Home) plan = setup.Load();
+            if (success && plan.Page == Step.Home)
+            {
+                if (operation is Operation.Setup or Operation.DataSelection or Operation.PackInstall) EndEdit();
+                plan = setup.Load();
+            }
             closing = false;
             Close();
             return;

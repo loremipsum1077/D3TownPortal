@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "name": "Sample catalog",
+  "packs": [
+    {
+      "id": "amber-cache",
+      "title": "Amber Cache",
+      "category": "Loot",
+      "author": "TownPortal Samples",
+      "version": "1.0.0",
+      "summary": "A grove reward table weighted toward amber shards.",
+      "description": "Compare this with Moonlit Cache. Both define loot/grove-cache, so the higher pack in My Packs determines the reward table.",
+      "file": "amber-cache.json",
+      "sha256": "7e20f0722381ff81ae8e6fbb43bfa1f5a29bf12fab433fed290aa3a89b37e586"
+    },
+    {
+      "id": "moonlit-cache",
+      "title": "Moonlit Cache",
+      "category": "Loot",
+      "author": "TownPortal Samples",
+      "version": "1.0.0",
+      "summary": "An alternate grove reward table with a rare moonstone.",
+      "description": "Install alongside Amber Cache to try conflict resolution. Prefer either reward table while keeping both sets of items.",
+      "file": "moonlit-cache.json",
+      "sha256": "a2ede5698c195e2914d8f98c4a4643e500f4bb8f7b5b8ec8d783b689e0e87b40"
+    },
+    {
+      "id": "ember-watch",
+      "title": "Ember Watch",
+      "category": "Encounters",
+      "author": "TownPortal Samples",
+      "version": "1.0.0",
+      "summary": "A pair of sentries with a short patrol route.",
+      "description": "Inspect the encounter, monster and behavior records together. The custom sentry uses the ember-loop patrol.",
+      "file": "ember-watch.json",
+      "sha256": "840770cfae0b41c050feed4a4115e14d95c10cf9a9a17cda1f54538db59517f9"
+    },
+    {
+      "id": "quiet-trails",
+      "title": "Quiet Trails",
+      "category": "Balance",
+      "author": "TownPortal Samples",
+      "version": "1.0.0",
+      "summary": "A slower encounter pace for woodland paths.",
+      "description": "Compare normal and dusk pacing values in the source viewer. Disable this pack to return to the underlying data.",
+      "file": "quiet-trails.json",
+      "sha256": "b04d9966538640150dec9c5acbe9ca665f58020f7257f0a205a9aee1c69b69bf"
+    },
+    {
+      "id": "glass-marsh",
+      "title": "Glass Marsh",
+      "category": "World",
+      "author": "TownPortal Samples",
+      "version": "1.0.0",
+      "summary": "Two weather presets and a marsh landmark.",
+      "description": "Inspect the custom weather and landmark categories. No console installation is needed to read these sample records.",
+      "file": "glass-marsh.json",
+      "sha256": "6d411326003963442e17e1ad33f790d73fa1a1dda356d5104c780b26b0c79306"
+    }
+  ]
+}

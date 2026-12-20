@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     {
         var snapshot = plan.Copy();
         CoverageReport? report = null;
-        Run("Comparing saved packs with the console index…", async token =>
+        Run(Operation.DataCoverage, "Comparing saved packs with the console index…", async token =>
         {
             report = await Task.Run(() => CoverageReport.Inspect(snapshot, token), token);
             token.ThrowIfCancellationRequested();
@@ -86,6 +86,7 @@ public sealed partial class MainWindow
             : "No console archives available. Missing IDs have no enabled pack. Extras have no index match.", 13, Muted));
 
         var search = new TextBox { PlaceholderText = "Filter categories or group IDs", MinHeight = 36 };
+        Avalonia.Automation.AutomationProperties.SetName(search, "Filter categories or group IDs");
         var gaps = new CheckBox { Content = "Remaining only", VerticalAlignment = VerticalAlignment.Center };
         var rows = Stack(7);
         body.Children.Add(GridOf("*,15,Auto", search, new Border(), gaps));

@@ -20,7 +20,6 @@ public record Requirement(string Name, RequirementState State, string Detail)
 public record Requirements(Requirement Server, Requirement Instance, Requirement Client,
     Requirement ConsoleData, Requirement Packs, bool Running)
 {
-    public bool NeedsPreparation { get; init; }
     public int ReadyCount => (Server.Passed ? 1 : 0) + (Instance.Passed ? 1 : 0);
     public int SourceErrors => new[] { Client, ConsoleData, Packs }.Count(r => r.State == RequirementState.Missing);
 
@@ -29,7 +28,9 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         var server = Requirement.Inspect("D3Sanctuary", () =>
         {
             setup.CheckExecutable(plan);
-            return $"Version {plan.Version}  ·  File verified";
+            var revision = plan.BundleRevision > 0 && plan.BundleRevision <= DateTime.MaxValue.Ticks
+                ? $"  ·  {new DateTime(plan.BundleRevision, DateTimeKind.Utc):yyyy-MM-dd HH:mm} UTC" : "";
+            return $"Version {plan.Version}{revision}  ·  Files verified";
         });
         const string local = "Local instance";
         var instance = new Requirement(local, RequirementState.Blocked, "Check the server installation first.");
@@ -38,7 +39,7 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         {
             try
             {
-                var reply = await Processes.Cli(plan.Installed, setup.Instance, "doctor", token);
+                var reply = await setup.Command(plan.Installed, "doctor", token);
                 running = reply.Code == "running";
                 instance = reply.Code == "setup_required"
                     ? new(local, RequirementState.Unconfigured, "The private instance needs setup.")
@@ -51,30 +52,10 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         }
         token.ThrowIfCancellationRequested();
         var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
-        var preparation = new Preparation(setup.Home);
-        bool stale = false;
-        string Status(string name, byte[] bytes, string detail, bool mapped)
-        {
-            if (mapped && preparation.Current(name, bytes)) return detail + "  ·  Prepared";
-            stale = true;
-            return detail + "  ·  Needs preparation";
-        }
-        var console = Requirement.Inspect("Console data", () =>
-        {
-            bool mapped = false;
-            var bytes = Preparation.ConsoleData(plan, out var detail, token,
-                map => mapped = preparation.Current(Preparation.ConsoleMap, map));
-            return Status(Preparation.ConsoleFile, bytes, detail, mapped);
-        },
+        var console = Requirement.Inspect("Console data", () => plan.ConsoleSummary(token),
             plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
-        var packs = Requirement.Inspect("Custom packs", () =>
-        {
-            bool mapped = false;
-            var bytes = Preparation.Packs(plan, out var detail,
-                map => mapped = preparation.Current(Preparation.PackMap, map));
-            return Status(Preparation.PackFile, bytes, detail, mapped);
-        }, plan.Packs != "");
-        return new(server, instance, client, console, packs, running) { NeedsPreparation = stale };
+        var packs = Requirement.Inspect("Custom packs", plan.PackSummary, plan.Packs != "");
+        return new(server, instance, client, console, packs, running);
     }
 }

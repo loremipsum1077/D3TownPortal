@@ -14,3 +14,9 @@ obj/
 .vs/
 /dist/
 *.user
+
+# Keep signing material outside source control.
+*.pk8
+*.pem
+*.pfx
+*.key

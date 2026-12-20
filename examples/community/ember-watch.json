@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "pack": "ember-watch",
+  "datasets": {
+    "behavior": {
+      "ember-loop": {
+        "value": {
+          "radius": 6,
+          "pauseTicks": 4
+        }
+      }
+    },
+    "monsters": {
+      "sentry": {
+        "value": {
+          "behavior": "ember-loop"
+        }
+      }
+    },
+    "encounters": {
+      "ember-gate": {
+        "value": {
+          "monster": "sentry",
+          "count": 2
+        }
+      }
+    }
+  }
+}

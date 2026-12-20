@@ -9,7 +9,7 @@ namespace TownPortal;
 public enum Route { Express, Custom, Existing, Developer }
 public enum Step { Welcome, Install, Client, Data, Review, Home }
 
-public sealed class Plan
+public sealed class Plan : DataConfig
 {
     public Route Mode { get; set; }
     public Step Page { get; set; }
@@ -17,14 +17,10 @@ public sealed class Plan
     public string Existing { get; set; } = "";
     public string Source { get; set; } = "";
     public string Pc { get; set; } = "";
-    public string Platform { get; set; } = "None";
-    public string Base { get; set; } = "";
-    public string Update { get; set; } = "";
-    public string Packs { get; set; } = "";
-    public PackChoice[] PackOrder { get; set; } = [];
-    public string ConsoleIndex { get; set; } = "";
     public string Version { get; set; } = "";
+    public long BundleRevision { get; set; }
     public string Digest { get; set; } = "";
+    public string ToolDigest { get; set; } = "";
     public string Installed { get; set; } = "";
     public bool Complete { get; set; }
     public bool QuickReview { get; set; }
@@ -33,12 +29,12 @@ public sealed class Plan
     public Plan Copy() => (Plan)MemberwiseClone();
 }
 
-public sealed class Setup(string home)
+public sealed partial class Setup(string home)
 {
     public string Home => home;
     public string DefaultFolder => Path.Combine(home, "Server");
-    public string Instance => Path.Combine(home, "instances", "default");
-    string State => Path.Combine(home, "setup-v1.json");
+    public string Instance => InstanceOf(Current.Id);
+    string State => StateOf(Current.Id);
     static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNameCaseInsensitive = true,
@@ -53,13 +49,27 @@ public sealed class Setup(string home)
         {
             if (File.Exists(State))
             {
-                plan = JsonSerializer.Deserialize<Plan>(File.ReadAllText(State), Json) ?? throw new JsonException();
-                if (typeof(Plan).GetProperties().Any(p => p.GetValue(plan) == null)
-                    || plan.PackOrder.Any(p => p == null || string.IsNullOrWhiteSpace(p.File))
-                    || plan.PackOrder.Select(p => p.File).Distinct().Count() != plan.PackOrder.Length
-                    || plan.Platform is not ("Switch" or "PS4" or "Loose" or "None")) throw new JsonException();
+                plan = ReadPlan(State);
+                if (plan.Complete)
+                {
+                    try
+                    {
+                        if (File.Exists(Path.Combine(Instance, DataConfig.Filename)))
+                        {
+                            var selected = DataConfig.Read(Instance);
+                            ApplySources(plan, selected);
+                        }
+                        else plan.SaveSources(Instance);
+                    }
+                    catch (Exception e) when (e is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+                    {
+                        Warning = "Check Sanctuary’s configuration. Save your sources again to restore the last launcher selection.";
+                    }
+                }
                 return plan;
             }
+            if (Current.Id != "default")
+                throw new InvalidOperationException("Missing workspace settings.");
             var old = Path.Combine(home, "sources.json");
             if (File.Exists(old))
             {
@@ -76,7 +86,7 @@ public sealed class Setup(string home)
             var saved = Path.Combine(home, "executable.txt");
             if (File.Exists(saved)) plan.Existing = File.ReadAllText(saved).Trim();
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException
+        catch (Exception e) when (e is InvalidDataException or JsonException or IOException or UnauthorizedAccessException
                                   or KeyNotFoundException or InvalidOperationException or FormatException)
         {
             Warning = "Saved settings could not be read. Review the folders before continuing.";
@@ -95,15 +105,20 @@ public sealed class Setup(string home)
         return plan;
     }
 
-    public void Save(Plan plan)
+    public void Save(Plan plan, bool saveData = true)
     {
-        Directory.CreateDirectory(home);
-        var tmp = State + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(plan, Json));
-        File.Move(tmp, State, true);
+        if (saveData && plan.Complete && File.Exists(State))
+        {
+            var previous = ReadPlan(State);
+            if (previous.Complete && JsonSerializer.Serialize(previous, Json) != JsonSerializer.Serialize(plan, Json))
+                Snapshot(previous, "Before settings change");
+        }
+        WritePlan(Current.Id, plan, saveData);
     }
 
-    static Stream Payload() => typeof(Setup).Assembly.GetManifestResourceStream("Sanctuary")
+    static string Tool(string exe) => Path.Combine(Path.GetDirectoryName(exe)!, "d3data.exe");
+
+    static Stream Payload(string name = "Sanctuary") => typeof(Setup).Assembly.GetManifestResourceStream(name)
         ?? throw new InvalidDataException("This developer build has no bundled server. Use an existing installation or the packaged app.");
     public static string Hash(string path)
     {
@@ -115,7 +130,7 @@ public sealed class Setup(string home)
     {
         Route.Existing => plan.Existing,
         Route.Developer => Path.Combine(home, "developer", SourceId(plan.Source), "Release", "d3sanctuary.exe"),
-        _ => Path.Combine(plan.Mode == Route.Express ? DefaultFolder : plan.Folder, "d3sanctuary.exe")
+        _ => ManagedTarget(plan)
     };
 
     static string SourceId(string path) =>
@@ -142,7 +157,9 @@ public sealed class Setup(string home)
             if (!Path.IsPathFullyQualified(p.Existing) || !File.Exists(p.Existing)
                 || !Path.GetFileName(p.Existing).Equals("d3sanctuary.exe", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a trusted d3sanctuary.exe, or go back and select Express.");
-            return "Existing executable found. Its compatibility will be checked during setup.";
+            if (!File.Exists(Tool(p.Existing)))
+                throw new InvalidDataException("Choose a server with d3data.exe beside it, or use the included build.");
+            return "Existing server and data tool found. Their compatibility will be checked during setup.";
         }
         if (p.Mode == Route.Developer)
         {
@@ -157,9 +174,14 @@ public sealed class Setup(string home)
         if (!Path.IsPathFullyQualified(target)) throw new InvalidDataException("Choose an absolute installation folder.");
         var dir = new DirectoryInfo(Path.GetDirectoryName(target)!);
         while (!dir.Exists) dir = dir.Parent ?? throw new InvalidDataException("Choose an available drive.");
-        if (new DriveInfo(dir.Root.FullName).AvailableFreeSpace < payload.Length * 2 + 1048576)
+        using var tool = Payload("DataTool");
+        if (new DriveInfo(dir.Root.FullName).AvailableFreeSpace < (payload.Length + tool.Length) * 2 + 1048576)
             throw new InvalidDataException("Free some disk space or choose a different location.");
         using (File.Create(Path.Combine(dir.FullName, Path.GetRandomFileName()), 1, FileOptions.DeleteOnClose)) { }
+        var toolDigest = Convert.ToHexString(SHA256.HashData(tool));
+        if (File.Exists(Tool(target)) && Hash(Tool(target)) != toolDigest &&
+            (target != p.Installed || p.ToolDigest != toolDigest))
+            throw new InvalidDataException("Another data tool is in this folder. Choose an empty folder in Custom.");
         var digest = Convert.ToHexString(SHA256.HashData(payload));
         if (File.Exists(target) && Hash(target) != digest)
         {
@@ -170,11 +192,11 @@ public sealed class Setup(string home)
         return "Bundled server available. Storage and write access checked.";
     }
 
-    void Install(Plan p, CancellationToken token)
+    void Install(Plan p, CancellationToken token, bool tool = false)
     {
-        using var payload = Payload();
+        using var payload = Payload(tool ? "DataTool" : "Sanctuary");
         var digest = Convert.ToHexString(SHA256.HashData(payload));
-        var target = Target(p);
+        var target = tool ? Tool(Target(p)) : Target(p);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (File.Exists(target) && Hash(target) == digest) return;
         var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -184,7 +206,7 @@ public sealed class Setup(string home)
             using (var file = File.Open(temp, FileMode.CreateNew, FileAccess.Write)) payload.CopyTo(file);
             if (Hash(temp) != digest) throw new InvalidDataException("File verification failed. Retry setup.");
             token.ThrowIfCancellationRequested();
-            if (File.Exists(target) && target == p.Installed && p.Digest == digest)
+            if (File.Exists(target) && Target(p) == p.Installed && (tool ? p.ToolDigest : p.Digest) == digest)
                 File.Replace(temp, target, target + "." + Guid.NewGuid().ToString("N") + ".bak");
             else File.Move(temp, target);
         }
@@ -198,9 +220,14 @@ public sealed class Setup(string home)
         if (checkSources)
         {
             Sources.CheckPc(p.Pc);
-            new Preparation(home).Run(p, progress, token);
+            Sources.CheckData(p);
         }
         token.ThrowIfCancellationRequested();
+        if (File.Exists(State) && ReadPlan(State).Complete)
+        {
+            CheckStopped(Current.Id);
+            Snapshot(Load(), "Before server setup");
+        }
         var exe = Target(p);
         if (p.Mode == Route.Developer)
         {
@@ -216,28 +243,38 @@ public sealed class Setup(string home)
             progress.Report("Installing and verifying the local server");
             Install(p, token);
         }
+        if (p.Mode != Route.Existing) Install(p, token, tool: true);
+        p.ToolDigest = File.Exists(Tool(exe)) ? Hash(Tool(exe)) : "";
         progress.Report("Checking the management interface");
         var hash = Hash(exe);
-        var doctor = await Processes.Cli(exe, Instance, "doctor", token);
+        var doctor = await Command(exe, "doctor", token);
         if (doctor.Code == "setup_required")
         {
             progress.Report("Creating your private instance");
-            await Processes.Cli(exe, Instance, "setup", token);
-            doctor = await Processes.Cli(exe, Instance, "doctor", token);
+            await Command(exe, "setup", token);
+            doctor = await Command(exe, "doctor", token);
             if (doctor.Code == "setup_required") throw new InvalidDataException("Instance setup did not finish. Retry.");
         }
         progress.Report("Running an offline check");
-        await Processes.Cli(exe, Instance, "simulate", token);
+        await Command(exe, "simulate", token);
         p.Installed = exe;
         p.Digest = hash;
         p.Version = doctor.Version;
+        p.BundleRevision = p.Mode is Route.Express or Route.Custom && Bundle is { } bundle &&
+            bundle.Server == hash && bundle.Tool == p.ToolDigest ? bundle.Revision : 0;
         p.Complete = true;
         p.Page = Step.Home;
-        Save(p);
+        WritePlan(Current.Id, p, true);
     }
 
     public void CheckExecutable(Plan p)
     {
+        if (p.ToolDigest == "")
+            throw new InvalidDataException(AvailableUpgrade(p) != null
+                ? "Upgrade Sanctuary to install the matching data tool."
+                : "Update Sanctuary under Setup. Choose Custom and an empty folder for the server and its data tool.");
+        if (!File.Exists(Tool(p.Installed)) || Hash(Tool(p.Installed)) != p.ToolDigest)
+            throw new InvalidDataException("Sanctuary data tool missing or changed. Repair the installation.");
         if (!File.Exists(p.Installed) || Hash(p.Installed) != p.Digest)
             throw new InvalidDataException("Server missing or changed. Review installation to restore or select it again.");
     }
@@ -245,7 +282,7 @@ public sealed class Setup(string home)
     public async Task<string> Verify(Plan p, CancellationToken token)
     {
         CheckExecutable(p);
-        var status = await Processes.Cli(p.Installed, Instance, "doctor", token);
+        var status = await Command(p.Installed, "doctor", token);
         if (status.Code == "setup_required") throw new InvalidDataException("Instance missing. Run setup again to restore it.");
         return status.Code;
     }

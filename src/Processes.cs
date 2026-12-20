@@ -3,6 +3,11 @@ using System.Text.Json;
 
 namespace TownPortal;
 
+public sealed class ServerFailure(Cause cause, string message) : IOException(message)
+{
+    public Cause Reason => cause;
+}
+
 public static class Processes
 {
     public static Process Start(string exe, IEnumerable<string> args)
@@ -45,7 +50,7 @@ public static class Processes
         }
     }
 
-    public record Reply(string Code, string Version);
+    public record Reply(string Code, string Version, string? Sources = null);
     public static Reply Decode(string output, string command, int exit)
     {
         try
@@ -60,9 +65,16 @@ public static class Processes
             if (!root.GetProperty("ok").GetBoolean())
             {
                 if (command == "doctor" && code == "setup_required" && exit == 3) return new(code, version);
-                throw new IOException(code switch
+                throw new ServerFailure(code switch
+                {
+                    "busy" or "already_running" => Cause.Busy,
+                    "data_setup_failed" => Cause.SourceLoad,
+                    "storage_error" => Cause.Storage,
+                    _ => Cause.None
+                }, code switch
                 {
                     "busy" or "already_running" => "Another operation is in progress. Wait a moment and retry.",
+                    "data_setup_failed" => "Sanctuary could not load saved sources. Check the data tool, game folder and enabled packs.",
                     "storage_error" => "Check your local storage permissions and free space.",
                     _ => $"Sanctuary reported {code}. Check the installation and retry."
                 });
@@ -76,7 +88,10 @@ public static class Processes
                 "stop" => code == "stopped",
                 _ => false
             })) throw new JsonException();
-            return new(code!, version);
+            string? sources = null;
+            if (command == "start" && code == "started" && root.TryGetProperty("custom", out var custom))
+                sources = $"Loaded at startup  ·  {custom.GetInt32():N0} custom  ·  {root.GetProperty("loose").GetInt32():N0} loose  ·  Missing IDs {root.GetProperty("missing").GetInt32():N0}";
+            return new(code!, version, sources);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {
@@ -93,6 +108,35 @@ public static class Processes
         return Decode(result.Output, command, result.Exit);
     }
 
+    // Avoid opening large exports (including media) every time Home is shown.
+    public static async Task<DefinitionReport?> Validate(string exe, string folder, bool full, CancellationToken token)
+    {
+        async Task<JsonElement> Query(bool audit)
+        {
+            string[] args = audit ? ["data", "--data-dir", folder, "--validate", "--json"]
+                                  : ["data", "--data-dir", folder, "--json"];
+            var result = await Run(exe, args, audit ? 600 : 60, token);
+            using var doc = JsonDocument.Parse(result.Output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "data")
+                throw new JsonException();
+            string? code = root.GetProperty("code").GetString();
+            if (code == "invalid_arguments" || (audit && code == "data_ready" && !root.TryGetProperty("blocked", out _)))
+                throw new NotSupportedException("This server lacks detailed validation. Choose Upgrade server on Home if offered, or select a compatible build in Setup.");
+            if (result.Exit != 0 || code != "data_ready" || !root.GetProperty("ok").GetBoolean())
+                throw new InvalidDataException("Sanctuary could not open the saved selection. Check your folders and enabled packs, then save again.");
+            return root.Clone();
+        }
+        if (!full)
+        {
+            var catalog = await Query(false);
+            if ((long)catalog.GetProperty("loose").GetInt32() + catalog.GetProperty("custom").GetInt32() > 2048)
+                return null;
+        }
+        token.ThrowIfCancellationRequested();
+        return DefinitionReport.Read(await Query(true));
+    }
+
     public static async Task<string> CheckData(string exe, string folder, string key, CancellationToken token)
     {
         if (key != "" && (!key.Contains('/') || key.Length > 512))
@@ -104,7 +148,7 @@ public static class Processes
         var root = doc.RootElement;
         if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "data"
             || root.GetProperty("code").GetString() == "invalid_arguments")
-            throw new InvalidDataException("This server lacks the data provider. Install the included build into a new Custom folder.");
+            throw new InvalidDataException("This server lacks the data provider. Upgrade from Home or select a compatible build in Setup.");
         int Count(string field) => root.GetProperty(field).GetInt32();
         if (result.Exit != 0 || !root.GetProperty("ok").GetBoolean())
             throw new InvalidDataException(root.GetProperty("code").GetString() switch
@@ -113,7 +157,7 @@ public static class Processes
                 "record_missing" => "No record with this key. Check the spelling and enabled packs.",
                 "record_unreadable" => "The selected file could not be loaded. Check the original file and prepare the data again.",
                 "invalid_arguments" => "Enter a key such as sno.25/10 or behavior/patrol.",
-                _ => "Recheck the workspace and prepare the data again."
+                _ => "Check the server installation and the saved sources."
             });
         if (key == "")
             return $"{Count("custom"):N0} custom  ·  {Count("loose"):N0} loose  ·  {Count("missing"):N0} indexed without files";
@@ -122,6 +166,17 @@ public static class Processes
             "loose" => "Loose file", "pack_json" => "Pack value", "pack_file" => "Pack file",
             _ => throw new InvalidDataException("Unknown provider response.")
         };
-        return $"{provider}  ·  Bytes loaded {Count("bytes"):N0}  ·  Sources {Count("providers")}";
+        var detail = $"{provider}  ·  Bytes loaded {Count("bytes"):N0}  ·  Sources {Count("providers")}";
+        if (!root.TryGetProperty("definitionStatus", out var status)) return detail;
+        var diagnosis = status.GetString() switch
+        {
+            "usable" => $"Usable {root.GetProperty("definition").GetString()} definition",
+            "unresolved" => $"{Count("unresolved"):N0} unresolved references",
+            "inactive" => "No active entries",
+            "invalid" => "Invalid definition. Replace the file or correct the pack.",
+            _ => "Raw data only. Sanctuary has no decoder for this format."
+        };
+        if (Count("rows") > 0) diagnosis += $"  ·  {Count("rows"):N0} rows";
+        return detail + "\n" + diagnosis;
     }
 }

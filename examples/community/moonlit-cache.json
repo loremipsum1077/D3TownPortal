@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "pack": "moonlit-cache",
+  "datasets": {
+    "loot": {
+      "grove-cache": {
+        "value": [
+          {
+            "item": "moonstone",
+            "weight": 1
+          },
+          {
+            "item": "petal",
+            "weight": 9
+          }
+        ]
+      }
+    },
+    "items": {
+      "moonstone": {
+        "value": {
+          "cost": 24
+        }
+      },
+      "petal": {
+        "value": {
+          "cost": 1
+        }
+      }
+    }
+  }
+}

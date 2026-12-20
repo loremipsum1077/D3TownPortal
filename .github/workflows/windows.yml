@@ -1,0 +1,143 @@
+name: Windows packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      sanctuary_sha:
+        description: 'Optional D3Sanctuary commit for a test build (40 hex characters)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Source and sample catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.config.outputs.version }}
+      sanctuary: ${{ steps.config.outputs.sanctuary }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: config
+        shell: pwsh
+        env:
+          SANCTUARY: ${{ inputs.sanctuary_sha || vars.SANCTUARY_SHA }}
+          PUBLIC_KEY: ${{ vars.TOWNPORTAL_UPDATE_PUBLIC_KEY }}
+        run: |
+          ./tools/Check-Source.ps1
+          $version = ([xml](Get-Content src/TownPortal.csproj -Raw)).Project.PropertyGroup.Version
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match the project version.' }
+            if (!$env:SANCTUARY -or !$env:PUBLIC_KEY) { throw 'Configure SANCTUARY_SHA and TOWNPORTAL_UPDATE_PUBLIC_KEY for releases.' }
+          }
+          if (!$env:SANCTUARY) {
+            '::warning::Windows build skipped until SANCTUARY_SHA points to a published commit containing ServerData and DataTool.'
+            'Only source checks ran. Configure SANCTUARY_SHA to enable Windows tests and packaging.' >> $env:GITHUB_STEP_SUMMARY
+          } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "sanctuary=$env:SANCTUARY" >> $env:GITHUB_OUTPUT
+
+  windows:
+    name: Build and test Windows x64
+    needs: source
+    if: needs.source.outputs.sanctuary != ''
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: TownPortal
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/D3Sanctuary
+          ref: ${{ needs.source.outputs.sanctuary }}
+          path: D3Sanctuary
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run checks and verify the portable package
+        working-directory: TownPortal
+        shell: pwsh
+        env:
+          PUBLIC_KEY: ${{ vars.TOWNPORTAL_UPDATE_PUBLIC_KEY }}
+          FEED: ${{ vars.TOWNPORTAL_UPDATE_FEED }}
+        run: |
+          foreach ($project in 'ServerData','DataTool') {
+            if (!(Test-Path "../D3Sanctuary/src/$project/$project.csproj")) { throw "Pinned Sanctuary commit lacks $project." }
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            ./Build.ps1 -Test -UpdatePublicKey $env:PUBLIC_KEY -UpdateFeed $env:FEED
+          } else {
+            ./Build.ps1 -Test
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: TownPortal-win-x64
+          path: TownPortal/dist/D3TownPortal.exe
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  sign:
+    name: Sign and verify release
+    needs: [source, windows]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: windows-2022
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: TownPortal-win-x64
+          path: dist
+      - name: Sign the update manifest
+        env:
+          TOWNPORTAL_SIGNING_KEY: ${{ secrets.TOWNPORTAL_SIGNING_KEY }}
+        run: ./tools/Sign-Update.ps1 -Version ${{ needs.source.outputs.version }}
+      - name: Verify signature and calculate checksums
+        run: ./tools/Verify-Release.ps1 -Version ${{ needs.source.outputs.version }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-package
+          path: |
+            dist/D3TownPortal.exe
+            dist/update.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  draft:
+    name: Create draft release
+    needs: [source, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-package
+      - name: Verify and upload only the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SANCTUARY: ${{ needs.source.outputs.sanctuary }}
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" D3TownPortal.exe update.json SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TownPortal $GITHUB_REF_NAME" \
+            --generate-notes --notes "Windows x64 development build. Includes Sanctuary $SANCTUARY. Gameplay is still in development."

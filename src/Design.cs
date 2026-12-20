@@ -9,18 +9,63 @@ namespace TownPortal;
 
 static class Design
 {
-    public static IBrush Ink(string hex) => Brush.Parse(hex);
+    // The palette is shared by the desktop windows. Update existing brushes
+    // in place so a display change never rebuilds an open form or pack draft.
+    static readonly Dictionary<string, SolidColorBrush> colors = [];
+    static readonly Dictionary<(string From, string To, bool Across), LinearGradientBrush> gradients = [];
+    static bool contrast;
+    static Color Tint(string hex) => Color.Parse(!contrast ? hex : hex switch
+    {
+        Gold or UiGold => "#FFEB70",
+        Amber or Fire => "#FFB954",
+        Ivory or Muted or "#A08B75" => "#FFFFFF",
+        Bronze or "#513D2E" or "#413227" => "#D7D7D7",
+        Rail or Ash or Shadow or "#201B18" => "#000000",
+        "#4B3526" or "#AE3723" or "#490B08" or "#221915" => "#493000",
+        _ => hex
+    });
+
+    static Color Surface(string hex) => Color.Parse(!contrast ? hex : hex switch
+    {
+        "#94291C" or "#510E0B" => "#722600",
+        "#571811" or "#481710" or "#241312" => "#483000",
+        _ => "#000000"
+    });
+
+    public static void Contrast(bool enabled)
+    {
+        contrast = enabled;
+        foreach (var (hex, brush) in colors) brush.Color = Tint(hex);
+        foreach (var (key, brush) in gradients)
+        {
+            brush.GradientStops[0].Color = Surface(key.From);
+            brush.GradientStops[1].Color = Surface(key.To);
+        }
+    }
+
+    public static IBrush Ink(string hex)
+    {
+        if (!colors.TryGetValue(hex, out var brush)) colors[hex] = brush = new SolidColorBrush(Tint(hex));
+        return brush;
+    }
+
     // Console UI accents. Dark surfaces and parchment text are launcher-specific.
     public const string Gold = "#C7B377", UiGold = "#CD9D51", Fire = "#FF691E", Amber = "#FFA800";
     public const string Ivory = "#F6E9D1", Muted = "#C6B8A4", Bronze = "#64482F";
     public const string Ash = "#100F0F", Rail = "#0C0A0A", Shadow = "#080606";
 
-    public static LinearGradientBrush Shade(string from, string to, bool across = false) => new()
+    public static LinearGradientBrush Shade(string from, string to, bool across = false)
     {
-        StartPoint = RelativePoint.TopLeft,
-        EndPoint = new RelativePoint(across ? 1 : 0, across ? 0 : 1, RelativeUnit.Relative),
-        GradientStops = new GradientStops { new(Color.Parse(from), 0), new(Color.Parse(to), 1) }
-    };
+        var key = (from, to, across);
+        if (!gradients.TryGetValue(key, out var brush))
+            gradients[key] = brush = new LinearGradientBrush
+            {
+                StartPoint = RelativePoint.TopLeft,
+                EndPoint = new RelativePoint(across ? 1 : 0, across ? 0 : 1, RelativeUnit.Relative),
+                GradientStops = new GradientStops { new(Surface(from), 0), new(Surface(to), 1) }
+            };
+        return brush;
+    }
 
     public static TextBlock Text(string text, double size = 15, string color = Ivory, bool bold = false) => new()
     {

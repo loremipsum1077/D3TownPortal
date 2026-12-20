@@ -11,8 +11,13 @@ public sealed partial class MainWindow
     {
         body.Children.Clear();
         message.Text = "";
-        Heading("Optional data", "Data Packs",
-            "Highest priority first. The first enabled pack with a matching ID wins. Saving prepares the winning records locally.");
+        scroll.Offset = default;
+        Track(draft);
+        var install = pendingInstall;
+        Heading("Optional data", install == null ? "Data Packs" : "Review installation",
+            "Higher packs win shared records. Changes apply on the next server start.");
+        if (install == null) body.Children.Add(PackTabs(false));
+        RepairHint();
         var rows = Stack(8);
         List<Layer> layers = [];
         Resolution? result = null;
@@ -21,15 +26,28 @@ public sealed partial class MainWindow
         {
             if (result != null) OpenSources(draft, result);
         });
-        var save = Button("Save packs", () =>
+        var showConflicts = install != null;
+        var filter = "";
+        var page = 0;
+        var conflicts = Stack(8);
+        var save = Button(install == null ? "Save packs" : "Install now", () =>
         {
             draft.PackOrder = layers.Select(l => new PackChoice(l.Pack.File, l.Enabled)).ToArray();
-            SaveSource(draft, packs: true);
+            if (install != null) InstallSelection(install);
+            else SaveSource(draft, packs: true);
         }, true);
+
+        void UpdateOrder()
+        {
+            draft.PackOrder = layers.Select(l => new PackChoice(l.Pack.File, l.Enabled)).ToArray();
+            Checkpoint();
+            Render();
+        }
 
         void Render()
         {
             rows.Children.Clear();
+            conflicts.Children.Clear();
             message.Text = "";
             for (var i = 0; i < layers.Count; i++)
             {
@@ -42,25 +60,27 @@ public sealed partial class MainWindow
                 toggle.IsCheckedChanged += (_, _) =>
                 {
                     layers[position] = layer with { Enabled = toggle.IsChecked == true };
-                    Render();
+                    page = 0;
+                    UpdateOrder();
                 };
                 Button Move(string label, int target)
                 {
                     var move = Button(label, () =>
                     {
                         (layers[position], layers[target]) = (layers[target], layers[position]);
-                        Render();
+                        UpdateOrder();
                     });
                     move.IsEnabled = target >= 0 && target < layers.Count;
                     Avalonia.Automation.AutomationProperties.SetName(move, $"{label} priority for {pack.Name}");
                     return move;
                 }
                 var detail = pack.Error ?? $"{pack.File}  ·  {pack.Entries.Count} records";
+                if (install?.Added.Contains(pack.Name) == true) detail = $"Incoming  ·  {pack.Entries.Count} records";
                 var item = Panel(GridOf("28,58,*,Auto", Text($"{i + 1}", 14, Muted), toggle,
                     new Border { Padding = new Thickness(0, 0, 8, 0), Child = Stack(3,
                         Text(pack.Name, 15, layer.Enabled ? Ivory : Muted, true),
                         Text(detail, 13, pack.Error == null ? Muted : Amber)) },
-                    Row(5, Move("Up", i - 1), Move("Down", i + 1))));
+                    Row(5, Move("Up", i - 1), Move("Down", i + 1))), repair?.Owner == pack.Name);
                 item.Padding = new Thickness(14, 10);
                 rows.Children.Add(item);
             }
@@ -70,7 +90,26 @@ public sealed partial class MainWindow
                 var source = draft.Platform == "None" ? "No console" : draft.Platform;
                 summary.Text = $"{source}   /   {result.Enabled} of {layers.Count} packs enabled   /   {result.Winners.Count:N0} custom records";
                 if (result.Overrides > 0)
-                    rows.Children.Insert(0, Text($"Shared records: {result.Overrides}. Saving uses this order even if a pack declares a different override.", 13, Amber));
+                {
+                    var count = result.Overrides;
+                    conflicts.Children.Add(GridOf("*,Auto",
+                        Text(count == 1 ? "1 shared record" : $"{count:N0} shared records", 15, Amber, true),
+                        Button(showConflicts ? "Hide conflicts" : "Review conflicts", () =>
+                        {
+                            showConflicts = !showConflicts;
+                            filter = "";
+                            page = 0;
+                            Render();
+                        })));
+                    if (showConflicts)
+                        conflicts.Children.Add(ConflictPanel(result, (term, current) =>
+                        {
+                            filter = term;
+                            page = current;
+                            UpdateOrder();
+                        }, filter, page));
+                }
+                else if (layers.Count > 0) conflicts.Children.Add(Text("No conflicts between enabled packs.", 13, Gold));
                 if (layers.Count == 0)
                     rows.Children.Add(Text("Browse for a folder of JSON packs, or view the console sources on their own.", 14, Muted));
                 preview.IsEnabled = layers.Count > 0 || draft.Platform != "None" || draft.ConsoleIndex != "";
@@ -78,6 +117,7 @@ public sealed partial class MainWindow
             }
             catch (InvalidDataException ex)
             {
+                setup.Log.Fail(Operation.CustomPacks, ex);
                 summary.Text = "Review enabled packs";
                 message.Text = ex.Message;
                 save.IsEnabled = preview.IsEnabled = false;
@@ -86,9 +126,6 @@ public sealed partial class MainWindow
 
         void Scan()
         {
-            draft.PackOrder = layers.Count > 0
-                ? layers.Select(l => new PackChoice(l.Pack.File, l.Enabled)).ToArray()
-                : draft.Packs == plan.Packs ? plan.PackOrder : [];
             try
             {
                 layers = Catalog.Discover(draft);
@@ -97,38 +134,63 @@ public sealed partial class MainWindow
             catch (Exception ex)
             {
                 rows.Children.Clear();
+                conflicts.Children.Clear();
                 layers.Clear();
+                setup.Log.Fail(Operation.CustomPacks, ex);
                 message.Text = ex.Message;
                 summary.Text = "Choose a valid pack folder or clear the selection.";
                 save.IsEnabled = preview.IsEnabled = false;
             }
         }
 
-        Field("Pack folder", draft.Packs, value =>
+        if (install != null)
         {
-            if (value == draft.Packs) return;
-            draft.Packs = value;
-            layers.Clear();
-            rows.Children.Clear();
-            summary.Text = "Select Scan folder to preview the new selection.";
-            save.IsEnabled = preview.IsEnabled = false;
-        }, picked: path => { if (draft.Packs != path) layers.Clear(); draft.Packs = path; Scan(); });
-        body.Children.Add(Row(8, Button("Scan folder", Scan), Button("Clear selection", () =>
+            var info = $"{install.Added.Count} incoming  ·  {install.Replacements.Count} replaced by name";
+            if (install.Omitted > 0) info += $"  ·  {install.Omitted} unavailable disabled packs omitted";
+            body.Children.Add(Panel(Stack(6, GridOf("*,Auto", Text(info, 15, Gold, true), preview),
+                Text("This workspace will use private copies. Undo the installation in Backups.", 13, Muted),
+                Text("Incoming  ·  " + string.Join(", ", install.Added.Select(name => install.Replacements.Contains(name) ? name + " (update)" : name)), 14, Ivory))));
+        }
+        else
         {
-            draft.Packs = "";
-            draft.PackOrder = [];
-            EditPacks(draft);
-        }), preview));
+            body.Children.Add(InstallTarget(() =>
+            {
+                var selection = draft.Copy();
+                if (layers.Count > 0)
+                    selection.PackOrder = layers.Select(l => new PackChoice(l.Pack.File, l.Enabled)).ToArray();
+                return selection;
+            }));
+            Field("Pack folder", draft.Packs, value =>
+            {
+                if (value == draft.Packs) return;
+                draft.Packs = value;
+                draft.PackOrder = value == plan.Packs ? plan.PackOrder : [];
+                filter = "";
+                page = 0;
+                conflicts.Children.Clear();
+                layers.Clear();
+                rows.Children.Clear();
+                summary.Text = "Select Scan folder to preview the new selection.";
+                save.IsEnabled = preview.IsEnabled = false;
+            }, picked: path => { if (draft.Packs != path) layers.Clear(); draft.Packs = path; Scan(); });
+            body.Children.Add(Row(8, Button("Scan folder", Scan), Button("Clear selection", () =>
+            {
+                draft.Packs = "";
+                draft.PackOrder = [];
+                EditPacks(draft);
+            }), preview));
+        }
         body.Children.Add(summary);
+        body.Children.Add(conflicts);
         body.Children.Add(rows);
-        Footer(Button("Cancel", () => Navigate(Section.Home)), save);
+        Footer(Button("Cancel", () => Navigate(install == null ? Section.Home : Section.Packs)), save);
         Scan();
     }
 
     void OpenSources(Plan draft, Resolution result)
     {
         SourceView? view = null;
-        Run("Reading local source indexes…", async token =>
+        Run(Operation.DataIndex, "Reading local source indexes…", async token =>
         {
             view = await Task.Run(() => SourceView.Inspect(draft, result, token), token);
             token.ThrowIfCancellationRequested();
@@ -139,9 +201,9 @@ public sealed partial class MainWindow
     {
         GameCatalog? catalog = null;
         SourceView? view = null;
-        Run("Opening prepared game files…", token => Task.Run(() =>
+        Run(Operation.GameFiles, "Reading game files…", token => Task.Run(() =>
         {
-            catalog = GameCatalog.Read(new Preparation(setup.Home).Folder, plan);
+            catalog = GameCatalog.Scan(plan, token);
             var coverage = CoverageReport.Inspect(plan, token);
             view = coverage.PackErrors.Count == 0 ? coverage.View :
                 coverage.View with { Notice = "Fix the enabled packs to see custom providers." };
@@ -156,9 +218,11 @@ public sealed partial class MainWindow
                 Width = 780, Height = 690, MinWidth = 600, MinHeight = 510,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var filter = new TextBox { PlaceholderText = "Search by ID, name, category or provider" };
+            Avalonia.Automation.AutomationProperties.SetName(filter, "Search by ID, name, category or provider");
             var list = new ListBox();
             var preview = new TextBox { IsReadOnly = true, AcceptsReturn = true, Height = 120,
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+            Avalonia.Automation.AutomationProperties.SetName(preview, "Selected data record");
             var tabs = Row(6);
             var count = Text("", 13, Muted);
             var mode = game != null ? "Files" : coverageTab ?? (view.Index.Count == 0 && view.Custom.Winners.Count == 0 && view.Console?.Files.Count > 0 ? "Archives" : "All");
@@ -187,7 +251,7 @@ public sealed partial class MainWindow
                         foreach (var archive in view.Console.Files)
                             if (Contains(archive.File) || Contains(archive.Source))
                                 yield return new(archive.File, view.Console.Platform, archive.Source,
-                                    "Game archive. Browse prepared files from Home.", false, false);
+                                    "Game archive. Browse files from Home.", false, false);
                     yield break;
                 }
                 bool? indexed = coverageTab == null ? null : mode != "Extras";
@@ -241,11 +305,11 @@ public sealed partial class MainWindow
             list.SelectionChanged += (_, _) => Selection();
             SelectMode(mode);
             var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-            grid.Children.Add(Stack(9, Text(game != null ? "Prepared game files" : group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
+            grid.Children.Add(Stack(9, Text(game != null ? "Game files" : group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
                 : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
-                Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Values.Count(f => f.Gzip != null):N0} definitions built", 14, Muted),
+                Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Count:N0} loose definitions", 14, Muted),
                 Text(game == null ? "Preview only. Save changes and use Diagnostics to test a record in Sanctuary."
-                    : game.Archives.Length == 0 ? "Gameplay definitions are built locally. Media stays linked to the original files."
+                    : game.Archives.Length == 0 ? "Sanctuary loads the winning file on demand."
                     : "Archive searches show file names. Only loose gameplay definitions include record data.", 13, Muted),
                 tabs, filter, new Border { Height = 2 }));
             Grid.SetRow(list, 1);
@@ -253,9 +317,11 @@ public sealed partial class MainWindow
             var bottom = Stack(8, GridOf("*,Auto", count, Row(6, previous, next)), preview);
             Grid.SetRow(bottom, 2);
             grid.Children.Add(bottom);
-            window.Content = new Border { Padding = new Thickness(22), Child = grid };
+            var zoomView = new ZoomView(600, 510) { Page = new Border { Padding = new Thickness(22), Child = grid } };
+            zoomView.Apply(preferences.Zoom);
+            window.Content = zoomView;
             await window.ShowDialog(this);
         }
-        catch (Exception ex) { message.Text = ex.Message; }
+        catch (Exception ex) { setup.Log.Fail(Operation.DataSelection, ex); message.Text = ex.Message; }
     }
 }

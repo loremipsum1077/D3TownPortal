@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "pack": "glass-marsh",
+  "datasets": {
+    "weather": {
+      "glass-dawn": {
+        "value": "mist"
+      },
+      "glass-night": {
+        "value": "clear"
+      }
+    },
+    "landmarks": {
+      "reed-tower": {
+        "value": {
+          "region": "marsh"
+        }
+      }
+    }
+  }
+}

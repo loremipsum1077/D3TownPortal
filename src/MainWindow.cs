@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -12,6 +13,7 @@ namespace TownPortal;
 public sealed partial class MainWindow : Window
 {
     readonly Setup setup;
+    readonly Border selector = new();
     Plan plan;
     readonly StackPanel body = Stack(13), rail = Stack(6);
     readonly StackPanel sidebarBottom = Stack(14);
@@ -21,19 +23,31 @@ public sealed partial class MainWindow : Window
     readonly ScrollViewer scroll;
     CancellationTokenSource? busy;
     bool closing;
-    readonly DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
     public MainWindow(Setup setup)
     {
         this.setup = setup;
         plan = setup.Load();
+        setup.Log.Write(Operation.Launcher, setup.Warning == null ? Outcome.Started : Outcome.Warning);
         if (plan.Mode == Route.Developer && plan.Page != Step.Home) plan.Advanced = true;
         Title = "D3TownPortal";
         Icon = PortalIcon();
-        Width = 1000;
-        Height = 728;
+        preferences = setup.LoadPreferences();
+        Contrast(preferences.HighContrast);
         MinWidth = 840;
         MinHeight = 570;
+        Width = preferences.RememberSize ? preferences.Width : 1000;
+        Height = preferences.RememberSize ? preferences.Height : 728;
+        if (preferences.RememberSize)
+        {
+            if (Screens.Primary is { } screen)
+            {
+                Width = Math.Max(MinWidth, Math.Min(Width, screen.WorkingArea.Width / screen.Scaling));
+                Height = Math.Max(MinHeight, Math.Min(Height, screen.WorkingArea.Height / screen.Scaling - 40));
+            }
+            if (preferences.Maximized) WindowState = WindowState.Maximized;
+        }
+        AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Shade("#1D1613", Ash);
         var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ClipToBounds = true };
@@ -42,50 +56,77 @@ public sealed partial class MainWindow : Window
             Grid.SetRow(c, row);
             panel.Children.Add(c);
         }
-        Add(side, 0, new Border { Padding = new Thickness(26, 36, 10, 40),
-            Child = Stack(5, Text("D3 TownPortal", 23, Gold, true), Text("LOCAL WORKSPACE", 11, UiGold, true)) });
+        Add(side, 0, new Border { Padding = new Thickness(24, 26, 18, 14),
+            Child = Stack(5, Text("D3 TownPortal", 23, Gold, true), selector) });
         Add(side, 1, new ScrollViewer { Content = new Border { Padding = new Thickness(15, 0), Child = rail } });
-        Add(side, 2, new Border { Padding = new Thickness(26, 10, 12, 24), Child = sidebarBottom });
-        var main = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto") };
+        Add(side, 2, new Border { Padding = new Thickness(26, 10, 12, 24), Child = Stack(12, Button("Logs & support", () => OpenLogs()), sidebarBottom) });
+        main.RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto");
         scroll = new ScrollViewer { Content = body };
         Add(main, 0, scroll);
         Add(main, 1, progress);
         Add(main, 2, new Border { Child = message, Padding = new Thickness(0, 12) });
         Add(main, 3, footer);
-        Content = GridOf("232,*", new Border { Background = Ink(Rail), BorderBrush = Ink(Bronze), BorderThickness = new Thickness(0, 0, 1, 0), Child = side },
-            new Border { Padding = new Thickness(36, 32, 36, 26), Child = main });
-        saveTimer.Tick += (_, _) => Save();
+        frame = GridOf("232,*", new Border { Background = Ink(Rail), BorderBrush = Ink(Bronze), BorderThickness = new Thickness(0, 0, 1, 0), Child = side },
+            new Border { Padding = new Thickness(36, 32, 36, 26), Child = new Grid { Children = { main, settingsHost } } });
+        display.Page = frame;
+        display.SizeChanged += (_, _) => FitSettings();
+        Content = display;
+        display.Apply(preferences.Zoom);
+        RegisterShortcuts();
+        Closed += (_, _) => DiscardInstall();
         Closing += (_, e) =>
         {
+            if (updating != null)
+            {
+                e.Cancel = true;
+                if (!handingOff) updating.Cancel();
+                return;
+            }
+            validation?.Cancel();
             if (busy != null) { closing = e.Cancel = true; busy.Cancel(); }
+            else if (dirty && Guard(Close, exiting: true)) e.Cancel = true;
             else if (child != null) { e.Cancel = true; StopOwnedAndClose(); }
-            else Save();
+            else { Save(); SaveSize(); }
         };
-        Opened += (_, _) =>
+        Opened += InitializeWindow;
+        void InitializeWindow(object? sender, EventArgs args)
         {
-            ShowPage(plan.Page);
-            if (setup.Warning != null) message.Text = setup.Warning;
-        };
+            Opened -= InitializeWindow;
+            if (plan.Complete && plan.Page == Step.Home)
+                section = preferences.Start switch
+                {
+                    StartPage.Sources => Section.Sources,
+                    StartPage.Packs => Section.Packs,
+                    StartPage.Coverage => Section.Coverage,
+                    StartPage.Backups => Section.Backups,
+                    StartPage.Diagnostics => Section.Diagnostics,
+                    _ => Section.Home
+                };
+            OpenWorkspace(section);
+            StartDesktop();
+            CheckAtStartup();
+            if ((setup.Warning ?? setup.PreferenceWarning) is { } warning) message.Text = warning;
+        }
     }
 
     void Save()
     {
-        saveTimer.Stop();
-        try { setup.Save(plan); }
-        catch (Exception ex) { message.Text = "Could not save progress. " + ex.Message; }
+        try { setup.Save(plan, saveData: false); }
+        catch (Exception ex) { setup.Log.Fail(Operation.WorkspaceSettings, ex); message.Text = "Could not save progress. " + ex.Message; }
     }
 
     void Changed()
     {
         plan.Complete = false;
-        saveTimer.Stop();
-        saveTimer.Start();
+        Save();
     }
 
     void Heading(string caption, string title, string description)
     {
+        var heading = Text(title, 30, Gold, true);
+        AutomationProperties.SetHeadingLevel(heading, 1);
         body.Children.Add(Stack(8, Text(caption.ToUpperInvariant(), 12, UiGold, true),
-            Text(title, 30, Gold, true), Text(description, 15, Muted)));
+            heading, Text(description, 15, Muted)));
         body.Children.Add(new Border { Height = 2 });
     }
 
@@ -97,17 +138,22 @@ public sealed partial class MainWindow : Window
 
     void ShowPage(Step step)
     {
+        HideSettings(false);
+        validation?.Cancel();
+        DiscardInstall();
         plan.Page = step;
         if (step != Step.Review) plan.QuickReview = false;
         Save();
         message.Text = "";
+        selector.Child = step == Step.Home ? WorkspaceSelector() : Button("Settings", OpenSettings);
         rail.Children.Clear();
         sidebarBottom.Children.Clear();
         if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
-        sidebarBottom.Children.Add(Text("Development build   /   0.1", 12, Muted));
+        if (offerUpdate != null) sidebarBottom.Children.Add(offerUpdate);
+        sidebarBottom.Children.Add(Text($"Development build   /   {AppRelease.Current}", 12, Muted));
         body.Children.Clear();
-        body.Spacing = step == Step.Home && section is Section.Coverage or Section.Diagnostics ? 8 : 13;
-        body.Margin = step == Step.Home && section is Section.Coverage or Section.Diagnostics ? new Thickness(0, 0, 14, 0) : default;
+        body.Spacing = step == Step.Home && section is Section.Home or Section.Coverage or Section.Diagnostics or Section.Packs ? 8 : 13;
+        body.Margin = step == Step.Home && section is Section.Home or Section.Coverage or Section.Diagnostics or Section.Packs ? new Thickness(0, 0, 14, 0) : default;
         footer.Children.Clear();
         scroll.Offset = default;
         if (step == Step.Home)
@@ -159,6 +205,8 @@ public sealed partial class MainWindow : Window
             var selected = plan.Mode == mode;
             var title = Text(options[i].Item1, 16, selected ? Gold : Ivory, true);
             var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Welcome); });
+            AutomationProperties.SetName(option, options[i].Item1 + (selected ? ", selected" : ""));
+            AutomationProperties.SetHelpText(option, options[i].Item2);
             option.HorizontalAlignment = HorizontalAlignment.Stretch;
             option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             option.Padding = new Thickness(0);
@@ -183,8 +231,8 @@ public sealed partial class MainWindow : Window
     {
         var input = new TextBox { Text = value, PlaceholderText = index ? "Auto-detect coretoc.dat" : file ? "Choose an executable" : "Choose a folder",
             VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 40 };
-        input.TextChanged += (_, _) => { var current = input.Text?.Trim() ?? ""; if (value != current)
-            { value = current; set(current); if (plan.Page != Step.Home) Changed(); } };
+        input.PropertyChanged += (_, change) => { if (change.Property != TextBox.TextProperty) return; var current = input.Text?.Trim() ?? ""; if (value != current)
+            { value = current; set(current); if (plan.Page != Step.Home) Changed(); else Checkpoint(); } };
         var browse = Button("Browse…", async () =>
         {
             try
@@ -199,11 +247,13 @@ public sealed partial class MainWindow : Window
                 if (path == null) return;
                 input.Text = path;
                 set(path);
-                if (plan.Page != Step.Home) Changed();
+                if (plan.Page != Step.Home) Changed(); else Checkpoint();
                 picked?.Invoke(path);
             }
             catch (Exception ex) { message.Text = ex.Message; }
         });
+        AutomationProperties.SetName(input, label);
+        AutomationProperties.SetName(browse, "Browse for " + label);
         body.Children.Add(Stack(7, Text(label, 14, Ivory, true),
             GridOf("*,10,Auto", input, new Border(), browse)));
     }
@@ -234,6 +284,7 @@ public sealed partial class MainWindow : Window
     {
         Heading("Setup guide   /   03", "Find your PC client",
             "Optional. Choose an existing Windows installation to verify its version and storage. Your game files stay untouched.");
+        body.Children.Add(FindGames());
         Field("Diablo III folder", plan.Pc, v => plan.Pc = v);
         body.Children.Add(Panel(Stack(7, Text("What to look for", 15, Ivory, true),
             Text("Select the folder containing the game and Data. This build checks Windows version 2.8.0.99920.", 14, Muted))));
@@ -274,7 +325,8 @@ public sealed partial class MainWindow : Window
     {
         Heading("Setup guide   /   04", "Choose game data",
             "Select a Switch or PS4 game folder, a loose export or custom packs. Loose files work without archives.");
-        var choices = Row(8, Button("Choose folder…", () => ChooseGame(plan, true), true));
+        body.Children.Add(FindGames());
+        var choices = Row(8, Button("Choose folder…", () => ChooseGame(plan, true)));
         foreach (var platform in new[] { "None", "Switch", "PS4", "Loose" })
             choices.Children.Add(Button(platform, () =>
             {
@@ -306,5 +358,5 @@ public sealed partial class MainWindow : Window
     }
 
     void Check(Action action, Step next) =>
-        Run("Checking your selection…", token => Task.Run(action, token), () => ShowPage(next));
+        Run(Operation.DataSelection, "Checking your selection…", token => Task.Run(action, token), () => ShowPage(next));
 }

@@ -6,12 +6,41 @@ namespace TownPortal;
 
 public sealed partial class MainWindow
 {
+    string? upgradeNotice;
+
+    void UpgradeOffer(bool running, bool ready = true)
+    {
+        if (setup.AvailableUpgrade(plan) is not { } next) return;
+        var title = plan.Version != next.Version ? $"Sanctuary {next.Version} available"
+            : plan.BundleRevision == 0 ? "Different bundled build available" : "New Sanctuary build available";
+        var detail = running ? "Stop Sanctuary before upgrading this workspace."
+            : !ready ? "Restore the workspace and verify the installed files before upgrading."
+            : "Only this workspace changes. TownPortal backs up settings and keeps the previous build.";
+        void Upgrade()
+        {
+            if (Guard(Upgrade)) return;
+            if (section == Section.Setup) ShowPage(Step.Home);
+            validation?.Cancel();
+            var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
+            Run(Operation.ServerUpgrade, "Checking the installed build…", token => Task.Run(() => setup.Upgrade(reporter, token), token), () =>
+            {
+                upgradeNotice = $"Upgraded Sanctuary to {next.Label}. Restore the previous build from Backups.";
+                ReloadWorkspace(Section.Home);
+            });
+        }
+        var button = Button("Upgrade server", Upgrade, true);
+        button.IsEnabled = ready && !running;
+        body.Children.Add(Panel(GridOf("*,12,Auto", Stack(4, Text(title, 16, Ivory, true),
+            Text($"Bundled {next.Label}", 13, Gold), Text(detail, 13, Muted)), new Border(), button), true));
+    }
+
     void ManageInstallation(Plan draft)
     {
         body.Children.Clear();
         message.Text = "";
         Heading("Local workspace", "Setup", "Review or repair your installation. Your optional data choices are kept.");
         body.Children.Add(Panel(Stack(6, Text($"D3Sanctuary {plan.Version}", 16, Ivory, true), Text(plan.Installed, 14, Muted))));
+        UpgradeOffer(child != null);
         if (child != null)
         {
             body.Children.Add(Text("Stop the synthetic instance before changing the server.", 15, Amber));
@@ -22,6 +51,7 @@ public sealed partial class MainWindow
         {
             body.Children.Add(Text("To rebuild this installation, turn on Advanced mode. You can also use the included server.", 14, Muted));
         }
+        Track(draft);
         var choices = Row(6);
         foreach (var mode in Enum.GetValues<Route>())
         {
@@ -44,7 +74,7 @@ public sealed partial class MainWindow
                 break;
             case Route.Existing:
                 Field("Trusted D3Sanctuary executable", draft.Existing, v => draft.Existing = v, true);
-                body.Children.Add(Text("Applying this selection runs the chosen executable in place.", 14, Muted));
+                body.Children.Add(Text("Use a trusted server with its matching d3data.exe. Both run in place.", 14, Muted));
                 break;
             case Route.Developer when plan.Advanced:
                 Field("Trusted D3Sanctuary source folder", draft.Source, v => draft.Source = v);
@@ -56,10 +86,17 @@ public sealed partial class MainWindow
             Route.Existing => "Use this server", Route.Developer => "Build and configure", _ => "Install or repair"
         }, () =>
         {
+            if (setup.AvailableUpgrade(plan) != null && draft.Mode == plan.Mode &&
+                string.Equals(setup.Target(draft), plan.Installed, StringComparison.OrdinalIgnoreCase))
+            {
+                message.Text = "Use Upgrade server above to keep the previous build available.";
+                return;
+            }
             var reporter = new Progress<string>(status => { if (busy != null) message.Text = status; });
-            Run("Checking installation…", token => Task.Run(() =>
+            Run(Operation.Setup, "Checking installation…", token => Task.Run(() =>
                 setup.Prepare(draft, reporter, token, checkSources: false), token), () =>
             {
+                EndEdit();
                 plan = draft;
                 Navigate(Section.Home);
             });
@@ -70,15 +107,16 @@ public sealed partial class MainWindow
 
     void SaveSource(Plan draft, bool packs = false)
     {
-        var reporter = new Progress<string>(status => { if (busy != null) message.Text = status; });
-        Run("Preparing your selection…", token => Task.Run(() =>
+        Run(Operation.DataSelection, "Checking your selection…", token => Task.Run(() =>
         {
-            if (!consoleTab && !packs) Sources.CheckPc(draft.Pc);
-            new Preparation(setup.Home).Run(draft, reporter, token, consoleTab && !packs, packs);
+            if (packs) draft.PackSummary();
+            else if (consoleTab) draft.ConsoleSummary(token);
+            else Sources.CheckPc(draft.Pc);
             token.ThrowIfCancellationRequested();
             setup.Save(draft);
         }, token), () =>
         {
+            EndEdit();
             plan = draft;
             Navigate(Section.Home);
         });
@@ -88,9 +126,11 @@ public sealed partial class MainWindow
     {
         body.Children.Clear();
         message.Text = "";
-        Heading("Optional data", "Data Sources", "Saving prepares your selection automatically. Original files stay in place.");
+        Track(draft);
+        Heading("Optional data", "Data Sources", "Sanctuary reads saved sources at startup. Changes apply on the next start.");
         body.Children.Add(Row(8, Button("PC client", () => Navigate(Section.Sources), !consoleTab),
-            Button("Console data", () => Navigate(Section.Sources, true), consoleTab)));
+            Button("Console data", () => Navigate(Section.Sources, true), consoleTab), FindGames()));
+        RepairHint();
         if (!consoleTab)
         {
             Field("Diablo III installation", draft.Pc, value => draft.Pc = value);

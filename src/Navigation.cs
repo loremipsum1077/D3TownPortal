@@ -3,16 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
-using System.Diagnostics;
 using static TownPortal.Design;
 
 namespace TownPortal;
 
 public sealed partial class MainWindow
 {
-    enum Section { Home, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
+    enum Section { Home, Workspaces, Backups, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
     Section section;
     bool consoleTab;
+    DefinitionIssue? repair;
 
     Control ModeSwitch()
     {
@@ -21,6 +21,7 @@ public sealed partial class MainWindow
             IsChecked = plan.Advanced, OnContent = "Advanced mode", OffContent = "Advanced mode",
             FontSize = 13, Foreground = Ink(Ivory)
         };
+        Avalonia.Automation.AutomationProperties.SetName(toggle, "Advanced mode");
         toggle.IsCheckedChanged += (_, _) =>
         {
             if (plan.Advanced == toggle.IsChecked) return;
@@ -28,6 +29,13 @@ public sealed partial class MainWindow
             {
                 toggle.IsChecked = true;
                 message.Text = "Stop the synthetic instance in Developer tools before leaving Advanced mode.";
+                return;
+            }
+            if (dirty)
+            {
+                var enabled = toggle.IsChecked;
+                toggle.IsChecked = plan.Advanced;
+                Guard(() => toggle.IsChecked = enabled);
                 return;
             }
             plan.Advanced = toggle.IsChecked == true;
@@ -41,9 +49,12 @@ public sealed partial class MainWindow
         return toggle;
     }
 
-    void Navigate(Section destination, bool console = false)
+    void Navigate(Section destination, bool console = false, DefinitionIssue? issue = null)
     {
         if (busy != null) return;
+        if (Guard(() => Navigate(destination, console, issue))) return;
+        EndEdit();
+        repair = issue;
         section = destination;
         consoleTab = console;
         ShowPage(Step.Home);
@@ -54,7 +65,8 @@ public sealed partial class MainWindow
         void Link(Section page, string label)
         {
             var active = section == page;
-            var link = Button(label, () => Navigate(page));
+            var link = Button(label, () => { if (page == Section.Settings) OpenSettings(); else Navigate(page); });
+            Avalonia.Automation.AutomationProperties.SetName(link, label + (active ? ", current page" : ""));
             link.HorizontalAlignment = HorizontalAlignment.Stretch;
             link.HorizontalContentAlignment = HorizontalAlignment.Left;
             link.Background = active ? Shade("#571811", Rail, true) : Ink(Rail);
@@ -71,6 +83,7 @@ public sealed partial class MainWindow
         Link(Section.Sources, "Data Sources");
         Link(Section.Packs, "Data Packs");
         Link(Section.Coverage, "Data Coverage");
+        Link(Section.Backups, "Backups");
         Link(Section.Diagnostics, "Diagnostics");
         if (plan.Advanced) Link(Section.Developer, "Developer tools");
         Link(Section.Settings, "Settings");
@@ -80,23 +93,12 @@ public sealed partial class MainWindow
     {
         switch (section)
         {
-            case Section.Setup: ManageInstallation(plan.Copy()); break;
-            case Section.Sources: EditSources(plan.Copy()); break;
-            case Section.Packs: EditPacks(plan.Copy()); break;
+            case Section.Workspaces: ManageWorkspaces(); break;
+            case Section.Backups: ShowBackups(); break;
+            case Section.Setup: ManageInstallation(editing ?? plan.Copy()); break;
+            case Section.Sources: EditSources(editing ?? plan.Copy()); break;
+            case Section.Packs: EditPacks(editing ?? plan.Copy()); break;
             case Section.Coverage: LoadCoverage(); break;
-            case Section.Settings:
-                Heading("Preferences", "Settings", "These choices are saved for your Windows user.");
-                body.Children.Add(Panel(Stack(8, Text("Advanced mode", 16, Ivory, true),
-                    Text("Use the switch at the bottom of the sidebar to show developer builds, process controls and offline simulations.", 14, Muted),
-                    Text(plan.Advanced ? "Enabled" : "Disabled", 14, Gold, true))));
-                body.Children.Add(Panel(Stack(8, Text("Local storage", 16, Ivory, true), Text(setup.Home, 14, Muted),
-                    Button("Open settings folder", () =>
-                    {
-                        try { Process.Start(new ProcessStartInfo(setup.Home) { UseShellExecute = true }); }
-                        catch (Exception e) { message.Text = e.Message; }
-                    }))));
-                body.Children.Add(Text("Your configuration and private instance are stored here. Game files stay in their original locations.", 14, Muted));
-                break;
             default: RefreshChecks(); break;
         }
     }
@@ -105,12 +107,15 @@ public sealed partial class MainWindow
     {
         Requirements? report = null;
         var snapshot = plan.Copy();
-        Run("Checking your workspace…", async token =>
+        Run(Operation.WorkspaceCheck, "Checking your workspace…", async token =>
         {
             report = await Task.Run(() => Requirements.Check(setup, snapshot, token), token);
         }, () =>
         {
             var checks = report!;
+            setup.Log.Checks(checks);
+            setup.Log.Write(Operation.WorkspaceCheck,
+                checks.ReadyCount == 2 && checks.SourceErrors == 0 ? Outcome.Passed : Outcome.Warning);
             if (section == Section.Developer && plan.Advanced) DeveloperTools(checks);
             else if (section == Section.Diagnostics) Diagnostics(checks);
             else Dashboard(checks);
@@ -125,11 +130,12 @@ public sealed partial class MainWindow
         var symbol = item.Passed ? "✓" : skipped || blocked ? "–" : "!";
         var button = Button(label ?? (item.Passed ? "Manage" : skipped ? "Add" : blocked ? "Setup" : "Fix"), action);
         button.Width = 98;
+        button.Padding = new Thickness(10, 6);
         var row = Panel(GridOf("30,*,Auto", Text(symbol, 18, color, true),
             new Border { Padding = new Thickness(0, 0, 12, 0),
                 Child = Stack(3, Text(item.Name, 15, Ivory, true), Text(item.Detail, 13,
                     item.State is RequirementState.Missing or RequirementState.Unconfigured ? Amber : Muted)) }, button));
-        row.Padding = new Thickness(16, 10);
+        row.Padding = new Thickness(16, 6);
         body.Children.Add(row);
     }
 
@@ -139,14 +145,21 @@ public sealed partial class MainWindow
         Heading("Local workspace", "Your Sanctuary", ready
             ? "Local setup is complete. Gameplay is still in development."
             : "Finish the required steps below to restore your local workspace.");
+        if (upgradeNotice != null)
+        {
+            body.Children.Add(Text(upgradeNotice, 14, Gold, true));
+            upgradeNotice = null;
+        }
+        UpgradeOffer(checks.Running || child != null, ready || plan.ToolDigest == "");
+        DefinitionDashboard(checks);
         body.Children.Add(GridOf("*,Auto", Text("Requirements", 17, Ivory, true),
             Text($"{checks.ReadyCount} of 2 ready", 14, ready ? Gold : Amber, true)));
         StatusRow(checks.Server, () => Navigate(Section.Setup));
         if (checks.Instance.State == RequirementState.Unconfigured)
-            StatusRow(checks.Instance, () => Run("Restoring the local instance…", async token =>
+            StatusRow(checks.Instance, () => Run(Operation.Restore, "Restoring the local instance…", async token =>
             {
                 setup.CheckExecutable(plan);
-                await Processes.Cli(plan.Installed, setup.Instance, "setup", token);
+                await setup.Command(plan.Installed, "setup", token);
             }, () => Navigate(Section.Home)), "Restore");
         else if (checks.Instance.State == RequirementState.Blocked)
             StatusRow(checks.Instance, () => Navigate(Section.Setup));
@@ -154,7 +167,6 @@ public sealed partial class MainWindow
             StatusRow(checks.Instance, () => Navigate(Section.Diagnostics), "Details");
         var summary = checks.SourceErrors switch
         {
-            0 when checks.NeedsPreparation => "Prepare data to refresh your catalog",
             0 => "Not required for setup", 1 => "1 source needs attention",
             _ => $"{checks.SourceErrors} sources need attention"
         };
@@ -163,14 +175,7 @@ public sealed partial class MainWindow
         StatusRow(checks.Client, () => Navigate(Section.Sources));
         StatusRow(checks.ConsoleData, () => Navigate(Section.Sources, true));
         StatusRow(checks.Packs, () => Navigate(Section.Packs));
-        var prepare = Button("Prepare data", () =>
-        {
-            var reporter = new Progress<string>(status => { if (busy != null) message.Text = status; });
-            Run("Preparing saved data…", token => Task.Run(() =>
-                new Preparation(setup.Home).Run(plan, reporter, token, checks.ConsoleData.Passed, checks.Packs.Passed),
-                token), () => Navigate(Section.Home));
-        }, true);
-        Footer(checks.NeedsPreparation ? prepare : checks.ConsoleData.Passed && plan.Platform != "None"
+        Footer(checks.ConsoleData.Passed && plan.Platform != "None"
                 ? Button("Browse game files", BrowseGame) : Text($"Last checked at {DateTime.Now:t}", 13, Muted),
             Button("Recheck", () => Navigate(Section.Home), true));
     }
@@ -178,6 +183,7 @@ public sealed partial class MainWindow
     void Diagnostics(Requirements checks)
     {
         Heading("Local workspace", "Diagnostics", "These checks read your current installation and selected folders. They do not launch the game.");
+        body.Children.Add(Row(8, Button("View logs", () => OpenLogs()), Button("Create support report", () => OpenLogs(true), true)));
         var results = new[] { checks.Server, checks.Instance, checks.Client, checks.ConsoleData, checks.Packs };
         foreach (var item in results)
         {
@@ -190,25 +196,26 @@ public sealed partial class MainWindow
                 Text(label, 14, item.Passed ? Gold : item.State == RequirementState.Skipped ? Muted : Amber, true)),
                 Text(item.Detail, 14, Muted), new Border { Height = 1, Background = Ink("#413227") }));
         }
-        if (checks.Server.Passed && !checks.NeedsPreparation && checks.ConsoleData.State != RequirementState.Missing && checks.Packs.State != RequirementState.Missing &&
+        if (checks.Server.Passed && checks.ConsoleData.State != RequirementState.Missing && checks.Packs.State != RequirementState.Missing &&
             (checks.ConsoleData.Passed || checks.Packs.Passed))
         {
             var key = new TextBox { PlaceholderText = "Optional record key, e.g. sno.25/10 or behavior/patrol" };
-            var result = Text("Leave blank for totals or enter a key to load one record.", 13, Muted);
+            Avalonia.Automation.AutomationProperties.SetName(key, "Optional record key");
+            var result = Text("Check saved sources. Changes take effect on the next server start.", 13, Muted);
             body.Children.Add(Panel(Stack(7, Text("Sanctuary data provider", 15, Ivory, true),
                 GridOf("*,10,Auto", key, new Border(), Button("Check data", () =>
                 {
                     var record = key.Text?.Trim() ?? "";
                     var summary = "";
                     result.Text = "Checking…";
-                    Run("Reading the saved data selection…", async token =>
+                    Run(Operation.SanctuaryData, "Reading the saved data selection…", async token =>
                     {
                         setup.CheckExecutable(plan);
                         try
                         {
-                            summary = await Processes.CheckData(plan.Installed, new Preparation(setup.Home).Folder, record, token);
+                            summary = await Processes.CheckData(plan.Installed, setup.Instance, record, token);
                         }
-                        catch (InvalidDataException ex) { summary = ex.Message; }
+                        catch (InvalidDataException ex) { result.Text = ex.Message; throw; }
                     }, () => result.Text = summary);
                 })), result)));
         }
@@ -227,13 +234,14 @@ public sealed partial class MainWindow
 
     void DeveloperTools(Requirements checks)
     {
-        Heading("Advanced mode", "Developer tools", "Use the synthetic process and offline tests independently of your game data.");
+        Heading("Advanced mode", "Developer tools", "Starting the test server loads saved data sources. Marker and walk tests use synthetic data.");
         body.Children.Add(Panel(Stack(7, Text(checks.Instance.Detail, 16, Ivory, true), Text(plan.Installed, 14, Muted))));
         if (checks.ReadyCount == 2)
         {
             var running = checks.Running || child != null;
+            if (activeSources != null) body.Children.Add(Text(activeSources, 14, Gold, true));
             body.Children.Add(Button(running ? "Stop synthetic" : "Start synthetic", () =>
-                Run("Updating instance…", running ? Stop : Start, () => Navigate(Section.Developer)), true));
+                Run(running ? Operation.SanctuaryStop : Operation.SanctuaryStart, "Updating instance…", running ? Stop : Start, () => Navigate(Section.Developer)), true));
             body.Children.Add(Row(8, Button("Marker test", () => Simulate(false)), Button("Walk test", () => Simulate(true))));
         }
         else body.Children.Add(Text(checks.Server.Detail, 14, Amber));

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "pack": "amber-cache",
+  "datasets": {
+    "loot": {
+      "grove-cache": {
+        "value": [
+          {
+            "item": "amber-shard",
+            "weight": 4
+          },
+          {
+            "item": "pine-ring",
+            "weight": 1
+          }
+        ]
+      }
+    },
+    "items": {
+      "amber-shard": {
+        "value": {
+          "cost": 3
+        }
+      },
+      "pine-ring": {
+        "value": {
+          "cost": 12
+        }
+      }
+    }
+  }
+}

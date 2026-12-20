@@ -1,5 +1,9 @@
+using Sanctuary.Data;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Input.Platform;
+using Avalonia.Input;
+using System.IO.Compression;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -19,10 +23,115 @@ static void Fails(Action test, string title)
     throw new Exception("Expected failure: " + title);
 }
 
+if (UpdateChecks.Child(args) is int exitCode)
+{
+    Environment.ExitCode = exitCode;
+    return;
+}
+
+if (args is ["--interrupt-edit", var draftHome])
+{
+    AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
+        { UseHeadlessDrawing = false }).SetupWithoutStarting();
+    var editor = new MainWindow(new Setup(draftHome));
+    editor.Show();
+    Dispatcher.UIThread.RunJobs();
+    editor.GetVisualDescendants().OfType<TextBox>().Single().Text = "unfinished PC path";
+    Environment.Exit(17); // Skip Closing, Closed and all dispatcher work.
+}
+
+if (args is ["--check-release", var folderToCheck])
+{
+    var source = new UpdateSource(UpdateChannel.Load()!, folderToCheck);
+    var release = source.Check(default).GetAwaiter().GetResult() ?? throw new Exception("Expected newer build");
+    release.Verify(Path.Combine(folderToCheck, "D3TownPortal.exe"));
+    Expect(true, $"published app {AppRelease.Current} accepts signed {release.Version} package");
+    return;
+}
+
+if (args is ["--notify", var testChannel])
+{
+    Environment.ExitCode = DesktopActivation.Notify(testChannel) ? 0 : 1;
+    return;
+}
+
+if (args is ["--discover", var location])
+{
+    var report = GameDiscovery.Scan(Path.GetFullPath(location), true, default);
+    Console.WriteLine($"Visited {report.Visited}, skipped {report.Skipped}, limited {report.Limited}");
+    foreach (var group in report.Games.GroupBy(g => (g.Platform, g.Ready, Split: g.Update != "")))
+        Console.WriteLine($"{group.Key} {group.Count()}");
+    return;
+}
+
 var temp = Directory.CreateDirectory(Path.Combine("build", "test " + Guid.NewGuid().ToString("N")[..8]));
 try
 {
     string PathOf(string dir) => Path.Combine(temp.FullName, dir);
+    if (args is ["--desktop-smoke"])
+    {
+        DesktopSmoke.Run(PathOf("native desktop"));
+        return;
+    }
+    UpdateChecks.Run(PathOf("updates"), Expect);
+    if (args is ["--updates"]) return;
+    if (OperatingSystem.IsWindows())
+    {
+        var desktopFolder = Directory.CreateDirectory(PathOf("test desktop")).FullName;
+        var shortcutPath = Path.Combine(desktopFolder, "D3TownPortal.lnk");
+        var targetExe = Environment.ProcessPath!;
+        Expect(DesktopShortcut.Create(desktopFolder, targetExe), "create real Windows shortcut in isolated desktop");
+        var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+        dynamic link = ((dynamic)shell).CreateShortcut(shortcutPath);
+        Expect((string)link.TargetPath == targetExe && (string)link.WorkingDirectory == Path.GetDirectoryName(targetExe)
+            && (string)link.Arguments == "", "shortcut targets executable with correct working directory");
+        System.Runtime.InteropServices.Marshal.FinalReleaseComObject((object)link);
+        System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
+        var originalLink = Setup.Hash(shortcutPath);
+        Expect(!DesktopShortcut.Create(desktopFolder, targetExe) && originalLink == Setup.Hash(shortcutPath)
+            && Directory.GetFiles(desktopFolder).Length == 1, "shortcut creation never overwrites existing link");
+
+        using var shutdown = new CancellationTokenSource();
+        using var signal = new AutoResetEvent(false);
+        var channel = "TownPortalTest." + Guid.NewGuid().ToString("N");
+        var listener = DesktopActivation.Listen(channel, () => signal.Set(), shutdown.Token);
+        for (int launch = 0; launch < 2; launch++)
+        {
+            using var secondLaunch = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(targetExe)
+            {
+                UseShellExecute = false, CreateNoWindow = true, ArgumentList = { "--notify", channel }
+            })!;
+            Expect(secondLaunch.WaitForExit(8000) && secondLaunch.ExitCode == 0, "secondary launch exits successfully");
+            Expect(signal.WaitOne(3000),
+                "separate launch signals original instance");
+        }
+        shutdown.Cancel();
+        Expect(listener.Wait(3000), "activation listener stops promptly");
+    }
+    var privateDir = PathOf("private log");
+    var journal = new ActivityLog(privateDir);
+    const string privateText = @"C:\Users\PrivatePlayer\game alice@example.invalid token=TOPSECRET";
+    var privatePlan = new Plan { Version = privateText, Packs = privateText, Platform = privateText, Folder = privateText };
+    journal.Fail(Operation.CustomPacks, new FileNotFoundException(privateText));
+    var problem = new Requirement(privateText, RequirementState.Missing, privateText);
+    journal.Checks(new Requirements(problem, problem, problem, problem, problem, false));
+    var logFile = Path.Combine(privateDir, "activity.jsonl");
+    Expect(!File.ReadAllText(logFile).Contains("PrivatePlayer") && !File.ReadAllText(logFile).Contains("TOPSECRET"),
+        "raw exception and check details never persisted");
+    File.AppendAllText(logFile, "broken TOPSECRET\n" + File.ReadLines(logFile).First().Replace("}", ",\"Summary\":\"TOPSECRET\"}") + "\n");
+    var reopened = new ActivityLog(privateDir);
+    var safeReport = reopened.Report(privatePlan);
+    Expect(reopened.StorageIssue && reopened.Recent().Length == 7 && safeReport.Contains("Missing File"),
+        "reopens structured log and skips damaged records");
+    Expect(!safeReport.Contains("TOPSECRET") && !safeReport.Contains("PrivatePlayer") && !safeReport.Contains("alice@") &&
+        !safeReport.Contains("Users") && !safeReport.Contains("private log"), "preview excludes injected text, personal data and paths");
+    Expect(new ActivityLog(PathOf("another workspace")).Recent().Length == 0, "log history isolated");
+    File.WriteAllText(logFile, new string(' ', 131072));
+    reopened.Write(Operation.Setup, Outcome.Started);
+    Expect(File.Exists(logFile + ".1") && new FileInfo(logFile).Length < 1024, "activity log rotates");
+    var unwritable = new ActivityLog(logFile);
+    unwritable.Write(Operation.Setup, Outcome.Started);
+    Expect(unwritable.StorageIssue && unwritable.Recent().Length == 1, "unwritable log keeps in-memory events");
     var setup = new Setup(PathOf("user one"));
     var plan = setup.Load();
     plan.Pc = "";
@@ -40,9 +149,80 @@ try
     File.WriteAllText(path, "broken");
     setup.Prepare(plan, events, token).GetAwaiter().GetResult();
     Expect(Setup.Hash(path) == original && Directory.EnumerateFiles(plan.Folder, "*.bak").Any(), "repair with backup");
+    Expect(setup.Backups().Single().Reason == "Before server setup", "backup before server repair");
+    var savedConfig = File.ReadAllText(Path.Combine(setup.Instance, DataConfig.Filename));
+    Expect(!savedConfig.Contains("Installed") && !savedConfig.Contains("Advanced") && !savedConfig.Contains("Digest"),
+        "Sanctuary config contains no launcher state");
+    File.Delete(Path.Combine(setup.Instance, DataConfig.Filename));
+    Expect(setup.Load().Complete && DataConfig.Read(setup.Instance).Platform == "None",
+        "existing launcher choices migrate to the instance");
     var other = new Plan { Mode = Route.Existing, Existing = path };
     setup.Prepare(other, events, token).GetAwaiter().GetResult();
     Expect(other.Digest == original, "existing installation");
+    var primary = setup.Instance;
+    var originalSettings = setup.Load();
+    originalSettings.Packs = PathOf("shared");
+    originalSettings.PackOrder = [new("high.json", true), new("low.json", false)];
+    originalSettings.Platform = "Switch";
+    originalSettings.Base = PathOf("game");
+    setup.Save(originalSettings);
+    setup.Create("Test copy", true, token).GetAwaiter().GetResult();
+    var duplicateId = setup.Current.Id;
+    Expect(setup.Instance != primary && File.Exists(Path.Combine(setup.Instance, "management-v1")) &&
+        setup.Load().Installed == path && setup.Load().Base == originalSettings.Base &&
+        DataConfig.Read(setup.Instance).PackOrder.SequenceEqual(originalSettings.PackOrder),
+        "duplicate has its own configured instance and shared source paths");
+    Expect(setup.Backups().Length == 0, "backups are private to each workspace");
+    setup.Rename(duplicateId, "Patch test");
+    Expect(new Setup(setup.Home).Current.Name == "Patch test", "remember active workspace after restart");
+    Fails(() => setup.Rename(duplicateId, " default "), "reject duplicate workspace name");
+    Fails(() => setup.SetRemoved(duplicateId, true), "protect active workspace");
+    var changed = setup.Load();
+    changed.PackOrder = [new("low.json", true)];
+    changed.Base = PathOf("different");
+    setup.Save(changed);
+    var autoBackup = setup.Backups().Single();
+    setup.Save(changed, false);
+    setup.Save(changed);
+    Expect(setup.Backups().Length == 1, "navigation and no-op saves skip automatic backups");
+    setup.Restore(autoBackup);
+    Expect(setup.Load().PackOrder.SequenceEqual(originalSettings.PackOrder) &&
+        DataConfig.Read(setup.Instance).Base == originalSettings.Base, "restore both launcher and Sanctuary selections");
+    var undo = setup.Backups().Single(b => b.Reason == "Before restore");
+    setup.Restore(undo);
+    Expect(setup.Load().Base == changed.Base, "undo a restored configuration");
+    using (File.Open(Path.Combine(setup.Instance, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+    {
+        Fails(() => setup.Switch("default"), "running workspace blocks switching");
+        Fails(() => setup.Restore(autoBackup), "running workspace blocks restore");
+    }
+    var portable = setup.Export();
+    Expect(!portable.Contains("Digest") && !portable.Contains("Installed") && !portable.Contains("Existing"),
+        "portable exports omit executable trust and installation");
+    var imported = Setup.Import(portable);
+    Fails(() => Setup.Import(portable.Replace("\"Schema\"", "\"Installed\":\"bad\",\"Schema\"")), "untrusted executable field rejected");
+    setup.Switch("default");
+    Expect(setup.Instance == primary && setup.Load().Base == originalSettings.Base, "legacy instance unaffected by duplicate");
+    setup.SetRemoved(duplicateId, true);
+    Fails(() => setup.Switch(duplicateId), "removed workspace hidden");
+    setup.SetRemoved(duplicateId, false);
+    setup.Switch(duplicateId);
+    Expect(setup.Backups().Length == 3, "recover removed workspace with history");
+    File.WriteAllText(Path.Combine(setup.Home, "backups", duplicateId, autoBackup.File), "damaged");
+    Fails(() => setup.Restore(autoBackup), "damaged snapshot rejected");
+    Expect(setup.Backups().Count(b => !b.Valid) == 1 && setup.Load().Base == changed.Base,
+        "damaged backup leaves current workspace intact");
+    setup.Create("Fresh", false, token).GetAwaiter().GetResult();
+    Expect(setup.Load().Platform == "None" && setup.Load().PackOrder.Length == 0 && setup.Load().Packs == "",
+        "new workspace starts without selected data");
+    setup.Create("Imported", false, token, imported).GetAwaiter().GetResult();
+    Expect(setup.Load().Base == changed.Base && setup.Load().PackOrder.SequenceEqual(changed.PackOrder),
+        "import recreates a configuration in a separate instance");
+    setup.Switch("default");
+    originalSettings.Packs = originalSettings.Base = "";
+    originalSettings.Platform = "None";
+    originalSettings.PackOrder = [];
+    setup.Save(originalSettings);
     var dir = Directory.CreateDirectory(PathOf("other"));
     var unknown = Path.Combine(dir.FullName, "d3sanctuary.exe");
     File.WriteAllText(unknown, "keep");
@@ -76,6 +256,44 @@ try
         writer.Write(nameBytes);
         writer.Write(new byte[100]);
     }
+    var library = PathOf("games");
+    var pcGame = Path.GetFullPath(PathOf("games/windows/client"));
+    var buildId = new string('a', 32);
+    Fixture("games/windows/client/x64/Diablo III64.exe");
+    Fixture("games/windows/client/Data/data/data.001");
+    Fixture("games/windows/client/Data/data/sample.idx");
+    var configFolder = Directory.CreateDirectory(Path.Combine(pcGame, "Data/config/aa/aa"));
+    File.WriteAllText(Path.Combine(configFolder.FullName, buildId),
+        $"build-uid = d3\nbuild-name = 99920_Win32_2_8_0_RC\nroot = {buildId}\nencoding = {buildId} {buildId}");
+    File.WriteAllText(Path.Combine(pcGame, ".build.info"), $"Active|Build Key|Version\n1|{buildId}|2.8.0.99920");
+    Fixture("games/Switch/Diablo/game/romfs/CPKs/Common.cpk");
+    Fixture("games/Switch/Diablo/game/romfs/Update/CPKs/Patch2_7_7.cpk");
+    Fixture("games/PS4/DiabloIII/CUSA00242/CPKs/Common.cpk");
+    Fixture("games/PS4/DiabloIII/CUSA00242-patch/CPKs/Common.cpk");
+    Fixture("games/PS4/DiabloIII/CUSA00242-patch/Update/CPKs/Patch2_7_7.cpk");
+    Fixture("games/unrelated/.build.info");
+    var discovered = GameDiscovery.Scan(library, false, token);
+    Expect(discovered.Games.Length == 3 && discovered.Games.All(g => g.Ready) &&
+        discovered.Games.Single(g => g.Pc).Folder == pcGame, "one library discovers PC and both consoles without counting patch twice");
+    var psGame = discovered.Games.Single(g => g.Platform == "PS4");
+    Expect(psGame.Update == psGame.Folder + "-patch", "scan pairs matching PS4 patch");
+    var discoveryDraft = new Plan { ConsoleIndex = "old", Packs = "packs", Pc = "current" };
+    psGame.Apply(discoveryDraft);
+    Expect(discoveryDraft.Pc == "current" && discoveryDraft.Packs == "packs" && discoveryDraft.ConsoleIndex == "" &&
+        Sources.CheckConsole(discoveryDraft).Contains("PS4"), "applying discovered console preserves PC and packs and clears stale index");
+    Expect(GameDiscovery.Scan(psGame.Folder, false, token).Games.Single().Ready, "scan supports a base folder directly");
+    Fixture("games/old/Diablo III.exe");
+    File.WriteAllText(PathOf("games/old/.build.info"), $"Active|Build Key|Version\n1|{buildId}|1.0");
+    Fixture("games/other/romfs/CPKs/Common.cpk");
+    Fixture("games/unknown/CPKs/Common.cpk");
+    var incomplete = GameDiscovery.Scan(library, false, token);
+    Expect(incomplete.Games.Count(g => !g.Ready) == 3 && incomplete.Games.Count(g => g.Ready) == 3,
+        "unsupported client, missing patch and ambiguous console are separate from usable results");
+    Fails(() => incomplete.Games.First(g => !g.Ready).Apply(discoveryDraft), "broken installs cannot be selected");
+    Expect(GameDiscovery.Scan(PathOf("games/unrelated"), false, token).Games.Length == 0, "unrelated manifest ignored");
+    try { GameDiscovery.Scan(library, false, new CancellationToken(true)); throw new Exception("scan ignored cancellation"); }
+    catch (OperationCanceledException) { Expect(true, "cancel discovery"); }
+
     var parent = new Plan { Platform = "PS4", Base = PathOf("unpacked") };
     Fixture("unpacked/CUSA00242/CPKs/Common.cpk");
     Fixture("unpacked/CUSA00242-patch/CPKs/Common.cpk");
@@ -308,8 +526,168 @@ try
         Expect(dev.Complete, "developer build");
     }
 
+    var upgrades = new Setup(PathOf("upgrade"));
+    var legacy = new Plan { Mode = Route.Custom, Folder = PathOf("managed") };
+    upgrades.Prepare(legacy, events, token).GetAwaiter().GetResult();
+    var bundle = Setup.Bundle ?? throw new Exception("Missing packaged bundle");
+    Expect(legacy.BundleRevision == bundle.Revision && upgrades.AvailableUpgrade(legacy) == null,
+        "fresh install records bundled revision and needs no upgrade");
+    // Give the private test installation a distinct pair of valid PE files.
+    var legacyTool = Path.Combine(legacy.Folder, "d3data.exe");
+    File.AppendAllText(legacy.Installed, "previous local build");
+    File.AppendAllText(legacyTool, "previous local build");
+    legacy.Digest = Setup.Hash(legacy.Installed);
+    legacy.ToolDigest = Setup.Hash(legacyTool);
+    legacy.BundleRevision = bundle.Revision + 1;
+    Expect(upgrades.AvailableUpgrade(legacy) == null, "never downgrade a newer revision");
+    legacy.Version = "20.1.0";
+    legacy.BundleRevision = 0;
+    Expect(upgrades.AvailableUpgrade(legacy) == null, "never downgrade a newer server version");
+    legacy.Version = "0.0.9";
+    Expect(upgrades.AvailableUpgrade(legacy) == bundle, "higher semantic version detected");
+    legacy.Version = bundle.Version;
+    Expect(upgrades.AvailableUpgrade(legacy) == bundle, "legacy version without build stamp detected");
+    foreach (var mode in new[] { Route.Existing, Route.Developer })
+    {
+        var external = legacy.Copy();
+        external.Mode = mode;
+        Expect(upgrades.AvailableUpgrade(external) == null, $"never upgrade {mode} installation");
+    }
+    var oldSingle = new Setup(PathOf("old single server"));
+    var singlePlan = new Plan();
+    oldSingle.Prepare(singlePlan, events, token).GetAwaiter().GetResult();
+    File.Delete(Path.Combine(oldSingle.DefaultFolder, "d3data.exe"));
+    singlePlan.ToolDigest = "";
+    singlePlan.BundleRevision = 0;
+    oldSingle.Save(singlePlan);
+    oldSingle.Upgrade(events, token).GetAwaiter().GetResult();
+    Expect(oldSingle.Verify(oldSingle.Load(), token).Result == "stopped" &&
+        oldSingle.Load().ToolDigest == bundle.Tool, "legacy Express gets the bundled data tool");
+    legacy.BundleRevision = bundle.Revision - 1;
+    legacy.Packs = PathOf("missing for upgrade");
+    upgrades.Save(legacy);
+    var statePath = Path.Combine(upgrades.Home, "setup-v1.json");
+    var dataPath = Path.Combine(upgrades.Instance, DataConfig.Filename);
+    var originalState = Setup.Hash(statePath);
+    var originalData = Setup.Hash(dataPath);
+    try
+    {
+        upgrades.Upgrade(events, token).GetAwaiter().GetResult();
+        throw new Exception("Failed data check activated build");
+    }
+    catch (IOException e)
+    {
+        Expect(e.Message.Contains("previous server") && e.InnerException is InvalidDataException,
+            "candidate fails health check on broken saved source");
+    }
+    Expect(Setup.Hash(statePath) == originalState && Setup.Hash(dataPath) == originalData &&
+        upgrades.Verify(upgrades.Load(), token).Result == "stopped" &&
+        !Directory.EnumerateDirectories(Path.Combine(legacy.Folder, "TownPortal-builds")).Any(),
+        "rollback preserves settings and running capability and discards failed files");
+    legacy.Packs = Path.GetFullPath("examples/packs");
+    legacy.PackOrder = Catalog.Discover(legacy).Select(l => new PackChoice(l.Pack.File, true)).ToArray();
+    upgrades.Save(legacy);
+    originalData = Setup.Hash(dataPath);
+    upgrades.Create("Second", true, token).GetAwaiter().GetResult();
+    var peer = upgrades.Current.Id;
+    upgrades.Switch("default");
+    using (File.Open(Path.Combine(upgrades.Instance, "instance.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        Fails(() => upgrades.Upgrade(events, token).GetAwaiter().GetResult(), "running instance prevents upgrade");
+    using (var stopUpgrade = new CancellationTokenSource())
+    {
+        var cancelAtHealthCheck = new CancelAtHealthCheck(stopUpgrade);
+        try { upgrades.Upgrade(cancelAtHealthCheck, stopUpgrade.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        Expect(stopUpgrade.IsCancellationRequested && upgrades.Load().Installed == legacy.Installed &&
+            !Directory.EnumerateDirectories(Path.Combine(legacy.Folder, "TownPortal-builds")).Any(),
+            "cancel after staging keeps previous server and cleans candidate");
+    }
+    upgrades.Upgrade(events, token).GetAwaiter().GetResult();
+    var upgraded = new Setup(upgrades.Home).Load();
+    Expect(upgraded.Installed != legacy.Installed && upgrades.Target(upgraded) == upgraded.Installed &&
+        upgraded.BundleRevision == bundle.Revision && upgraded.Digest == bundle.Server && upgraded.ToolDigest == bundle.Tool &&
+        upgrades.AvailableUpgrade(upgraded) == null && upgrades.Verify(upgraded, token).Result == "stopped",
+        "verified server pair activated and persists after restart");
+    Expect(Setup.Hash(dataPath) == originalData && upgraded.PackOrder.SequenceEqual(legacy.PackOrder) &&
+        Setup.Hash(legacy.Installed) == legacy.Digest && Setup.Hash(legacyTool) == legacy.ToolDigest,
+        "upgrade keeps pack order, source file and previous executables intact");
+    upgrades.Switch(peer);
+    Expect(upgrades.Load().Installed == legacy.Installed, "shared workspace stays on original build");
+    upgrades.Upgrade(events, token).GetAwaiter().GetResult();
+    Expect(upgrades.Load().Installed == upgraded.Installed, "second workspace reuses checked build");
+    upgrades.Restore(upgrades.Backups().Single(b => b.Reason == "Before server upgrade"));
+    Expect(upgrades.Load().Installed == legacy.Installed && upgrades.Verify(upgrades.Load(), token).Result == "stopped",
+        "pre-upgrade snapshot restores previous server selection");
+
+    upgrades.Backup("Trial", "Original pack selection");
+    var trial = upgrades.Backups().Single(b => b.Reason == "Trial");
+    var backupZip = PathOf("trial.zip");
+    upgrades.ExportBackup(trial, backupZip, true, token);
+    using (var zip = ZipFile.OpenRead(backupZip))
+    using (var info = new StreamReader(zip.GetEntry("backup.json")!.Open()))
+        Expect(!info.ReadToEnd().Contains("Installed") && zip.Entries.Count > 1, "portable ZIP excludes server trust and contains packs");
+    var transfer = new Setup(PathOf("transfer"));
+    var blank = legacy.Copy();
+    blank.Packs = "";
+    blank.PackOrder = [];
+    transfer.Save(blank);
+    transfer.ImportBackup(backupZip, token);
+    var importedPoint = transfer.Backups().Single();
+    var movedPlan = transfer.BackupPlan(importedPoint);
+    Expect(importedPoint.Description == "Original pack selection" && !importedPoint.Automatic &&
+        movedPlan.Packs.StartsWith(transfer.Home) && transfer.Load().Packs == "" &&
+        Catalog.Resolve(movedPlan).Winners.Keys.SequenceEqual(Catalog.Resolve(legacy).Winners.Keys),
+        "import stages isolated packs in history without applying them");
+    transfer.Restore(importedPoint);
+    transfer.SetRetention(1);
+    for (int i = 0; i < 4; i++)
+    {
+        var edit = transfer.Load();
+        edit.Pc = PathOf("location" + i);
+        transfer.Save(edit);
+    }
+    Expect(new Setup(transfer.Home).Retention == 1 && transfer.BackupCount == 3 &&
+        transfer.Backups().Any(b => b.Reason == "Before restore") &&
+        transfer.Backups().Any(b => b.File == importedPoint.File), "retention protects manual snapshots and undo");
+    Fails(() => transfer.DeleteBackup(importedPoint with { File = "../" + importedPoint.File }), "reject backup traversal");
+    transfer.DeleteBackup(importedPoint);
+    Expect(transfer.BackupCount == 2 && transfer.Storage(token).Packs > 0, "deleting a backup keeps managed files");
+    upgrades.ExportBackup(trial, backupZip, false, token);
+    transfer.ImportBackup(backupZip, token);
+    Expect(transfer.BackupPlan(transfer.Backups().Single(b => b.Reason == "Trial")).Packs == legacy.Packs,
+        "settings-only ZIP preserves folder reference");
+
+    upgrades.Switch("default");
+    upgrades.Restore(upgrades.Backups().First(b => b.Reason == "Before server upgrade" &&
+        upgrades.BackupPlan(b).Packs == legacy.Packs));
+    upgrades.DeleteBackup(upgrades.Backups().Single(b => b.Reason == "Before restore"));
+    upgrades.SetRemoved(peer, true);
+    Expect(upgrades.Storage(token).Unused.Count == 0, "removed workspace rollback protects shared build");
+    upgrades.SetRemoved(peer, false);
+    upgrades.Switch(peer);
+    upgrades.DeleteBackup(upgrades.Backups().Single(b => b.Reason == "Before restore"));
+    var cleanup = upgrades.Storage(token);
+    Expect(cleanup.Unused.Count == 1 && cleanup.Builds > 0 && cleanup.History > 0, "only unused versioned pair offered");
+    upgrades.Save(upgraded, false);
+    upgrades.Backup("Keep this build");
+    upgrades.Save(legacy, false);
+    Fails(() => upgrades.CleanBuilds(cleanup, token), "new backup invalidates cleanup preview");
+    var keep = upgrades.Backups().Single(b => b.Reason == "Keep this build");
+    File.WriteAllText(Path.Combine(upgrades.Home, "backups", peer, keep.File), "bad");
+    Fails(() => upgrades.CleanBuilds(cleanup, token), "corrupt snapshot blocks cleanup");
+    upgrades.DeleteBackup(keep);
+    upgrades.CleanBuilds(cleanup, token);
+    Expect(!File.Exists(upgraded.Installed) && File.Exists(legacy.Installed), "cleanup preserves base installation");
+
     AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions
         { UseHeadlessDrawing = false }).SetupWithoutStarting();
+    var damagedPreferences = new Setup(PathOf("display recovery"));
+    damagedPreferences.SavePreferences(new Preferences(125));
+    File.WriteAllText(Path.Combine(damagedPreferences.Home, "preferences-v1.json"), """{"Zoom":0}""");
+    Expect(damagedPreferences.LoadPreferences() == new Preferences() && damagedPreferences.PreferenceWarning != null &&
+        damagedPreferences.Warning == null, "invalid zoom falls back without blocking storage management");
+    damagedPreferences.SavePreferences(new());
+    Expect(damagedPreferences.PreferenceWarning == null, "new preferences recover damaged display file");
     var ui = new Setup(PathOf("wizard"));
     var window = new MainWindow(ui);
     window.Show();
@@ -344,7 +722,76 @@ try
         window.GetVisualDescendants().OfType<ToggleSwitch>().Single().IsChecked = enabled;
         Pump();
     }
+    void ScanGames()
+    {
+        Click("Find games");
+        var input = window.GetVisualDescendants().OfType<TextBox>().Single();
+        input.Text = library;
+        window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Content as string == "Include standard Windows PC locations").IsChecked = false;
+        Pump();
+        Click("Scan folder");
+        Wait(() => Find("Use PS4") != null && Find("Use Switch") != null, "review both console options before selecting");
+        if (Find("Use PC") != null) Click("Use PC");
+    }
+    void Shortcut(Key key, KeyModifiers modifiers = KeyModifiers.None)
+    {
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+        Pump();
+    }
+    CheckBox Option(string name) => window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Content as string == name);
     Capture("welcome");
+    Click("Settings");
+    Capture("preferences");
+    if (Find("Check for updates") is { } checkUpdates)
+    {
+        checkUpdates.BringIntoView();
+        Capture("app-updates");
+    }
+    Option("Minimize to system tray").IsChecked = true;
+    Pump();
+    Expect(ui.LoadPreferences().MinimizeToTray, "tray option saved");
+    Find("Create desktop shortcut")!.BringIntoView();
+    Pump();
+    Capture("desktop-settings");
+    window.WindowState = WindowState.Minimized;
+    Wait(() => !window.IsVisible, "minimize hides window with tray enabled");
+    window.BringForward();
+    Pump();
+    Expect(window.IsVisible && window.WindowState == WindowState.Normal && Find("Done") != null,
+        "restore from tray preserves open settings");
+    Option("Minimize to system tray").IsChecked = false;
+    window.WindowState = WindowState.Minimized;
+    Pump();
+    Expect(window.IsVisible && window.WindowState == WindowState.Minimized, "disable tray restores normal taskbar behavior");
+    window.BringForward();
+    Pump();
+    Option("High contrast").IsChecked = true;
+    Option("Reduce motion").IsChecked = true;
+    Click("+");
+    Expect(new Setup(ui.Home).LoadPreferences() == new Preferences(110, true, true), "display preferences persist during setup");
+    Capture("contrast");
+    Shortcut(Key.OemPlus, KeyModifiers.Control);
+    Expect(ui.LoadPreferences().Zoom == 125, "keyboard zoom");
+    window.Width = window.MinWidth;
+    window.Height = window.MinHeight;
+    for (int step = 0; step < 3; step++) Shortcut(Key.Add, KeyModifiers.Control);
+    Capture("zoom");
+    var doneButton = Find("Done")!;
+    var edge = doneButton.TranslatePoint(new Point(doneButton.Bounds.Width, doneButton.Bounds.Height), window)!.Value;
+    Expect(ui.LoadPreferences().Zoom == 200 && edge.X <= window.Width && edge.Y <= window.Height,
+        "settings actions fit at maximum zoom and minimum window size");
+    Shortcut(Key.D0, KeyModifiers.Control);
+    window.Width = 1000;
+    window.Height = 728;
+    Shortcut(Key.Escape);
+    Expect(Find("Review Express") != null && ui.LoadPreferences().Zoom == 100, "escape returns to unfinished setup");
+    Shortcut(Key.OemComma, KeyModifiers.Control);
+    var originalFocus = window.FocusManager?.GetFocusedElement();
+    Shortcut(Key.F6);
+    Expect(window.FocusManager?.GetFocusedElement() is Control nextFocus && nextFocus != originalFocus, "F6 moves keyboard focus between regions");
+    Click("Reset app preferences");
+    Click("Done");
+    Expect(ui.LoadPreferences() == new Preferences(), "app preferences reset independently");
     Expect(!HasText("Developer setup"), "developer route hidden on first run");
     SetAdvanced(true);
     Expect(HasText("Developer setup"), "developer route available in advanced mode");
@@ -360,6 +807,13 @@ try
     window.Width = 1000;
     window.Height = 728;
     Click("Review Express");
+    ScanGames();
+    Capture("discovery");
+    Click("Use Switch");
+    Click("Cancel");
+    Expect(ui.Load().Platform == "None", "cancel discovered Express selection leaves setup unchanged");
+    Click("Back");
+    Click("Review Express");
     Click("Back");
     Click("Step by step");
     Click("Check & continue");
@@ -372,7 +826,58 @@ try
     Capture("review");
     Click("Finish setup");
     Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
+    Expect(HasText("No game data selected") && Find("Add packs") != null, "optional data guidance");
     Capture("dashboard");
+    void Workspaces()
+    {
+        window.GetVisualDescendants().OfType<Button>().Single(b =>
+            Avalonia.Automation.AutomationProperties.GetName(b) == "Manage workspaces")
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+    }
+    Workspaces();
+    Click("New workspace");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = "Testing";
+    Click("Create and open");
+    Wait(() => HasText("2 of 2 ready") && ui.Current.Name == "Testing", "create and open new workspace");
+    Workspaces();
+    Click("Rename");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = "Mod testing";
+    Click("Save name");
+    Wait(() => ui.Current.Name == "Mod testing" && Find("View backups") != null, "rename desktop workspace");
+    Click("Backups");
+    Click("Back up now");
+    Wait(() => HasText("Manual backup"), "manual backup listed");
+    Capture("backups");
+    Click("Backup options");
+    window.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "Backup name").Text = "Checkpoint";
+    Shortcut(Key.OemComma, KeyModifiers.Control);
+    Shortcut(Key.Escape);
+    Expect(window.GetVisualDescendants().OfType<TextBox>().Any(t => t.Text == "Checkpoint"), "settings preserves unsaved backup name");
+    Click("Save backup");
+    Wait(() => HasText("Checkpoint"), "named backup in history");
+    Click("Delete…");
+    Click("Delete permanently");
+    Wait(() => HasText("Manual backup") && ui.BackupCount == 1, "delete selected backup");
+    Click("Storage");
+    Wait(() => HasText("Managed packs"), "review storage before cleanup");
+    Capture("storage");
+    Click("Back to backups");
+    Click("Restore");
+    Click("Restore settings");
+    Wait(() => HasText("2 of 2 ready") && ui.Backups().Length == 2, "restore in desktop app retains previous state");
+    Workspaces();
+    Capture("workspaces");
+    Click("Open");
+    Wait(() => HasText("2 of 2 ready") && ui.Current.Id == "default", "return to original workspace");
+    Workspaces();
+    Click("Remove");
+    Click("Confirm removal");
+    Wait(() => Find("Recover") != null, "removed workspace recoverable");
+    Click("Recover");
+    Wait(() => Find("Open") != null, "recovered workspace listed");
+    Click("Home");
+    Wait(() => HasText("2 of 2 ready"), "workspace dashboard restored");
     Click("Data Coverage");
     Wait(() => Find("Choose index") != null && HasText("Coverage unavailable"), "no index guidance");
     Expect(Find("Developer tools") == null && Find("Start synthetic") == null, "simple mode hides tools");
@@ -380,11 +885,13 @@ try
     Click("Console data");
     Click("PS4");
     Click("Cancel");
+    Click("Discard changes");
     Expect(ui.Load().Platform == "None", "discard unsaved console draft");
     Click("Data Sources");
     Click("Console data");
     Click("PS4");
     Click("Data Sources");
+    Click("Discard changes");
     Click("Console data");
     Click("Loose");
     var looseFields = window.GetVisualDescendants().OfType<TextBox>().ToList();
@@ -393,7 +900,9 @@ try
     Pump();
     Click("Save source");
     Wait(() => ui.Load().Platform == "Loose" && Find("Browse game files") != null, "loose import saved without archives");
-    Click("Data Coverage");
+    Click("View report");
+    Expect(HasText("1 indexed ID without data") && Find("View coverage") != null, "home shows missing indexed files");
+    Click("View coverage");
     Wait(() => HasText("Missing") && HasText("Remaining"), "loose dashboard distinguishes absent IDs");
     Capture("loose-coverage");
     Click("View");
@@ -429,11 +938,8 @@ try
         bitmap?.Save(Path.GetFullPath("build/game-files.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     gameBrowser.Close();
     Pump();
-    File.WriteAllText(Path.Combine(new Preparation(ui.Home).Folder, Preparation.ConsoleFile), "corrupt");
-    Click("Recheck");
-    Wait(() => Find("Prepare data") != null, "damaged catalog prompts repair");
-    Click("Prepare data");
-    Wait(() => Find("Recheck") != null && Find("Prepare data") == null, "catalog repair from Home");
+    Expect(DataConfig.Read(ui.Instance).ConsoleIndex == index && !Directory.Exists(Path.Combine(ui.Home, "prepared")),
+        "launcher saves source config without provider caches");
     Click("Data Packs");
     var examples = Directory.CreateDirectory(PathOf("sample packs"));
     foreach (var example in Directory.GetFiles("examples/packs", "*.json"))
@@ -460,8 +966,14 @@ try
         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     Pump();
     Click("Up");
+    window.Close();
+    Click("Keep draft & exit");
+    window = new MainWindow(ui);
+    window.Show();
+    Click("Resume draft");
     Click("Save packs");
-    Wait(() => HasText("3 of 3 enabled  ·  9 records  ·  Prepared"), "pack status refresh");
+    Wait(() => !File.Exists(Path.Combine(ui.Instance, "draft-v1.json")), "saved pack order clears recovery");
+    Wait(() => HasText("3 of 3 enabled  ·  9 records"), "pack status refresh");
     Capture("prepared");
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "orchard", "saved order wins over default");
     Click("Data Coverage");
@@ -481,7 +993,7 @@ try
     window.GetVisualDescendants().OfType<ToggleSwitch>().First(t => t.OnContent as string == "").IsChecked = false;
     Pump();
     Click("Save packs");
-    Wait(() => HasText("2 of 3 enabled  ·  3 records  ·  Prepared"), "disabled layer saved");
+    Wait(() => HasText("2 of 3 enabled  ·  3 records"), "disabled layer saved");
     Expect(Catalog.Resolve(ui.Load()).Winners["behavior/patrol"].Owner == "summer", "disabled layer skipped");
     Click("Diagnostics");
     Wait(() => Find("Run checks") != null, "diagnostics");
@@ -489,15 +1001,67 @@ try
     Wait(() => window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("indexed without files") == true),
         "diagnostics reads saved native provider totals");
     Capture("provider");
+    Click("View logs");
+    var logs = window.OwnedWindows.OfType<LogWindow>().Single();
+    var logList = logs.GetVisualDescendants().OfType<ListBox>().Single();
+    Expect(logList.Items.OfType<LogEntry>().Any(e => e.Task == Operation.SanctuaryData && e.Result == Outcome.Passed),
+        "viewer includes management data check");
+    logs.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 1;
+    logs.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "Search activity and suggested fixes").Text = "missing file";
+    ui.Log.Fail(Operation.CustomPacks, new FileNotFoundException(privateText));
+    Wait(() => logList.Items.OfType<LogEntry>().Any(e => e.Task == Operation.CustomPacks && e.Reason == Cause.MissingFile),
+        "live filtered event with suggested fix");
+    Expect(logList.Items.OfType<LogEntry>().All(e => e.Level == "Error" && e.Summary.Contains("Missing File") && e.Advice != ""),
+        "level and search filters combine");
+    logs.GetVisualDescendants().OfType<TextBox>().Single(t => t.PlaceholderText == "Search activity and suggested fixes").Text = "";
+    logs.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 0;
+    Pump();
+    using (var frame = logs.CaptureRenderedFrame()) frame?.Save(Path.GetFullPath("build/logs.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    void LogClick(string text)
+    {
+        logs.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump();
+    }
+    LogClick("Create support report");
+    var reportBox = logs.GetVisualDescendants().OfType<TextBox>().Single();
+    var shown = reportBox.Text!;
+    Expect(reportBox.IsReadOnly && shown.Contains("Sanctuary Data") && !shown.Contains("TOPSECRET") && !shown.Contains("summer"),
+        "report preview contains only safe fields");
+    ui.Log.Write(Operation.Setup, Outcome.Canceled);
+    Pump();
+    Expect(reportBox.Text == shown, "report stays frozen during live activity");
+    using (var frame = logs.CaptureRenderedFrame()) frame?.Save(Path.GetFullPath("build/support.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    LogClick("Copy report");
+    Expect(logs.Clipboard!.TryGetTextAsync().GetAwaiter().GetResult() == shown, "clipboard matches reviewed report");
+    LogClick("Back to logs");
+    Expect(logList.Items.OfType<LogEntry>().First().Result == Outcome.Canceled, "return to live log");
+    logs.Close();
     Click("Settings");
+    var historyBeforePreferences = ui.BackupCount;
+    Option("Remember window size").IsChecked = true;
+    window.Width = 930;
+    window.Height = 650;
+    window.GetVisualDescendants().OfType<ComboBox>().Single(c =>
+        Avalonia.Automation.AutomationProperties.GetName(c) == "Startup page after setup").SelectedIndex = 4;
+    Expect(ui.BackupCount == historyBeforePreferences, "app preferences do not change workspace history");
     SetAdvanced(true);
     Expect(ui.Load().Advanced, "advanced preference saved");
     window.Close();
+    Wait(() => !window.IsVisible, "finish closing before relaunch");
     window = new MainWindow(ui);
     window.Show();
+    Wait(() => Find("Back up now") != null, "launch into selected startup page");
+    Expect(window.Width == 930 && window.Height == 650, "window size restored");
+    Click("Settings");
+    Click("Reset app preferences");
+    Click("Done");
     Click("Developer tools");
     Click("Start synthetic");
     Wait(() => Find("Stop synthetic") != null, "synthetic instance running");
+    Expect(HasText("Loaded at startup  ·  3 custom  ·  0 loose  ·  Missing IDs 1"),
+        "running instance received saved pack order and loose source");
+    Capture("server-data");
     SetAdvanced(false);
     Expect(Find("Stop synthetic") != null && ui.Load().Advanced, "active process stays accessible");
     Click("Stop synthetic");
@@ -520,6 +1084,7 @@ try
     Click("Clear selection");
     Click("Save packs");
     Wait(() => HasText("2 of 2 ready") && ui.Load().Packs == "", "fixed optional pack directly");
+    Wait(() => Find("View report") != null, "saved data rechecked after fix");
     var installed = ui.Load().Installed;
     File.WriteAllText(installed, "damaged test executable");
     Click("Recheck");
@@ -585,5 +1150,321 @@ try
     Expect(gaps.GetVisualDescendants().OfType<ListBox>().Single().ItemCount == 3, "only missing records for selected category");
     gaps.Close();
     window.Close();
+
+    File.WriteAllText(Path.Combine(standalone.Packs, "garden.json"), """
+        {"schema":1,"pack":"garden","datasets":{
+            "sno.3":{"1":{"value":{"$definition":"behavior","states":[12]}}},
+            "sno.20":{"10":{"value":{"$definition":"difficulty","rows":[{"scalars":[-1,1,0,0,0,1]}]}}}
+        }}
+        """);
+    window = new MainWindow(ui);
+    window.Show();
+    Wait(() => Find("Review issues") != null, "validation issues visible on home");
+    Capture("definition-home");
+    Click("Review issues");
+    Expect(HasText("1 invalid or unreadable  ·  1 blocked by dependencies") &&
+        HasText("AI behavior 1  ·  Pack garden") &&
+        window.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("sno.4/12") == true),
+        "bad record and missing dependency identify pack and target");
+    Capture("definition-issues");
+    Click("Review packs");
+    Wait(() => Find("Save packs") != null && HasText("Game balance 10  ·  Pack garden"), "pack fix keeps the record in view");
+    window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.OnContent as string == "").IsChecked = false;
+    Click("Save packs");
+    Wait(() => HasText("Game data  ·  No records to check"), "disabling invalid pack clears report");
+    window.Width = window.MinWidth;
+    window.Height = window.MinHeight;
+    Click("View report");
+    Capture("definition-small");
+    window.Close();
+
+    window = new MainWindow(upgrades);
+    window.Show();
+    Wait(() => Find("Upgrade server") != null, "upgrade offered on Home");
+    Capture("server-upgrade");
+    Click("Upgrade server");
+    Wait(() => HasText("2 of 2 ready") && Find("Upgrade server") == null &&
+        upgrades.Load().Installed == upgraded.Installed, "one-click upgrade refreshes Home");
+    Wait(() => Find("View report") != null, "saved packs validated after upgrade");
+    window.Close();
+
+    var imports = new Setup(PathOf("pack installs"));
+    var baseline = new Plan { Pc = "", Packs = Path.GetFullPath("examples/packs") };
+    Task.Run(() => imports.Prepare(baseline, events, token)).GetAwaiter().GetResult();
+    var previousPacks = imports.Load().Packs;
+    var extra = PathOf("incoming.json");
+    File.WriteAllText(extra, """{"schema":1,"pack":"extra","datasets":{"behavior":{"patrol":{"value":17}},"weather":{"grove":{"value":"snow"}}}}""");
+    string Archive(string name, string relative = "folder/art/table.dat")
+    {
+        var path = PathOf(name + ".zip");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        using (var manifest = new StreamWriter(zip.CreateEntry("folder/pack.json").Open()))
+            manifest.Write("""{"schema":1,"pack":"PACKNAME","datasets":{"custom":{"PACKNAME":{"file":"art/table.dat"}}}}""".Replace("PACKNAME", name));
+        using (var resource = new StreamWriter(zip.CreateEntry(relative).Open())) resource.Write(name);
+        return path;
+    }
+    var zipOne = Archive("alpha");
+    var zipTwo = Archive("beta");
+    Fails(() => transfer.ImportBackup(zipOne, token), "ordinary pack ZIP cannot be imported as a backup");
+    Fails(() => PackInstall.Prepare(imports, baseline, [Archive("unsafe", "../outside.dat")], token),
+        "archive with parent path rejected");
+    Fails(() => PackInstall.Prepare(imports, baseline, [Archive("missing", "folder/art/another.dat")], token),
+        "archive missing a declared resource rejected");
+    Fails(() => PackInstall.Prepare(imports, baseline, [extra, extra], token), "duplicate incoming name rejected");
+    using (var batch = PackInstall.Prepare(imports, baseline, [zipOne, zipTwo], token))
+    {
+        var data = Catalog.Resolve(batch.Draft);
+        var exampleSelection = batch.Draft.Copy();
+        exampleSelection.PackOrder = batch.Draft.PackOrder.Select((p,i) => i == 1 ? new PackChoice(p.File, false) : p).ToArray();
+        File.WriteAllText(Path.Combine(exampleSelection.Packs, "unrelated.txt"), "omit");
+        transfer.Save(exampleSelection);
+        transfer.Backup("Resources");
+        transfer.ExportBackup(transfer.Backups().Single(b => b.Reason == "Resources"), backupZip, true, token);
+        using (var contents = ZipFile.OpenRead(backupZip))
+            Expect(contents.Entries.All(e => !e.FullName.Contains("unrelated")), "ZIP excludes unrelated files");
+        transfer.ImportBackup(backupZip, token);
+        var copied = transfer.Backups().Where(b => b.Reason == "Resources").Select(transfer.BackupPlan)
+            .Single(p => p.Packs != exampleSelection.Packs);
+        var layers = Catalog.Discover(copied);
+        Expect(layers[0].Enabled && !layers[1].Enabled &&
+            File.ReadAllText(layers[1].Pack.Entries.Single().Resource!) == "beta", "portable packs preserve disabled resources and priority");
+        Expect(File.ReadAllText(data.Winners["custom/alpha"].Resource!) == "alpha" &&
+            File.ReadAllText(data.Winners["custom/beta"].Resource!) == "beta", "ZIP resources isolated by pack");
+    }
+    Expect(!Directory.EnumerateDirectories(Path.Combine(imports.Home, "packs")).Any(), "discarded and failed imports cleaned up");
+
+    window = new MainWindow(imports);
+    window.Show();
+    Click("Data Packs");
+    void DropPack(params string[] paths)
+    {
+        var target = window.GetVisualDescendants().OfType<Border>().First(b => DragDrop.GetAllowDrop(b));
+        var transfer = new DataTransfer();
+        foreach (var path in paths)
+        {
+            var storage = window.StorageProvider.TryGetFileFromPathAsync(new Uri(path)).GetAwaiter().GetResult();
+            transfer.Add(DataTransferItem.CreateFile(storage!));
+        }
+        target.RaiseEvent(new DragEventArgs(DragDrop.DropEvent, transfer, target, default, KeyModifiers.None));
+        Wait(() => Find("Install now") != null, "drag and drop opens validated preview");
+    }
+    DropPack(extra);
+    Expect(imports.Load().Packs == previousPacks, "drop leaves previous configuration selected");
+    Click("Cancel");
+    Click("Discard changes");
+    Expect(imports.Load().Packs == previousPacks && !Directory.EnumerateDirectories(Path.Combine(imports.Home, "packs")).Any(),
+        "cancel clears staged files");
+    DropPack(extra, zipOne);
+    Expect(HasText("2 shared records") && HasText("behavior/patrol"), "preview shows shared records");
+    Capture("install-preview");
+    Click("Prefer for 2 IDs");
+    Click("Install now");
+    Wait(() => Find("Recheck") != null && imports.Load().Packs != previousPacks, "one-click install saves selection");
+    var installedPacks = Catalog.Resolve(DataConfig.Read(imports.Instance));
+    Expect(installedPacks.Winners["behavior/patrol"].Owner == "summer" && installedPacks.Winners["weather/grove"].Owner == "summer" &&
+        File.ReadAllText(installedPacks.Winners["custom/alpha"].Resource!) == "alpha", "saved priority matches conflict preview and ZIP file loads");
+    Click("Data Packs");
+    Click("Review conflicts");
+    Click("Prefer for 2 IDs");
+    Click("Save packs");
+    Wait(() => Find("Recheck") != null && Catalog.Resolve(imports.Load()).Winners["behavior/patrol"].Owner == "extra",
+        "existing packs can resolve overlaps after install");
+    var beforeUpdate = imports.Load();
+    File.WriteAllText(extra, """{"schema":1,"pack":"extra","datasets":{"behavior":{"patrol":{"value":25}}}}""");
+    Click("Data Packs");
+    DropPack(extra);
+    Expect(HasText("1 incoming  ·  1 replaced by name"), "same-name update clearly identified");
+    Click("Install now");
+    Wait(() => Find("Recheck") != null && Catalog.Resolve(imports.Load()).Winners["behavior/patrol"].Preview == "25",
+        "same-name update replaces only managed selection");
+    Wait(() => Find("View report") != null, "Sanctuary validated updated packs");
+    window.Close();
+    var recovery = new Setup(PathOf("recovery"));
+    recovery.Save(new Plan { Complete = true, Page = Step.Home, Pc = "saved PC" });
+    recovery.SavePreferences(new Preferences(Start: StartPage.Sources));
+    var draftPath = Path.Combine(recovery.Instance, "draft-v1.json");
+    using (var interrupted = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!)
+        { UseShellExecute = false, ArgumentList = { "--interrupt-edit", recovery.Home } })!)
+    {
+        Expect(interrupted.WaitForExit(15000) && interrupted.ExitCode == 17 && File.Exists(draftPath),
+            "abrupt process exit retains the last keystroke");
+    }
+    window = new MainWindow(recovery);
+    window.Show();
+    Wait(() => Find("Resume draft") != null, "offer recovery before startup page");
+    Capture("resume-draft");
+    Click("Resume draft");
+    TextBox PcEditor() => window.GetVisualDescendants().OfType<TextBox>().Single();
+    Expect(PcEditor().Text == "unfinished PC path" && recovery.Load().Pc == "saved PC", "recover without applying");
+    Click("Data Packs");
+    Click("Keep editing");
+    Expect(PcEditor().Text == "unfinished PC path", "navigation guard preserves form");
+    window.Close();
+    Click("Keep draft & exit");
+    Expect(!window.IsVisible && File.Exists(draftPath), "exit with draft");
+    window = new MainWindow(recovery);
+    window.Show();
+    Click("Resume draft");
+    PcEditor().Text = "saved PC";
+    Expect(!File.Exists(draftPath), "undo removes draft");
+    Click("Setup");
+    Click("Custom");
+    window.Close();
+    Click("Keep draft & exit");
+    window = new MainWindow(recovery);
+    window.Show();
+    Click("Discard draft");
+    Expect(!File.Exists(draftPath) && recovery.Load().Mode == Route.Express, "discard installation edit");
+    Click("Console data");
+    Click("PS4");
+    window.Close();
+    Click("Keep draft & exit");
+    var newer = recovery.Load();
+    newer.Pc = "newer PC";
+    recovery.Save(newer);
+    window = new MainWindow(recovery);
+    window.Show();
+    Pump();
+    Expect(Find("Resume draft") == null && PcEditor().Text == "newer PC", "ignore stale draft");
+    window.Close();
+    File.WriteAllText(draftPath, "{");
+    window = new MainWindow(recovery);
+    window.Show();
+    Pump();
+    Expect(Find("Resume draft") == null && PcEditor().Text == "newer PC", "ignore damaged draft");
+    window.Close();
+
+    var librarySetup = new Setup(PathOf("discovery wizard"));
+    var libraryPlan = librarySetup.Load();
+    libraryPlan.Pc = "";
+    libraryPlan.Packs = Path.GetFullPath("examples/packs");
+    librarySetup.Save(libraryPlan);
+    window = new MainWindow(librarySetup);
+    window.Show();
+    Click("Review Express");
+    ScanGames();
+    Click("Use PS4");
+    Click("Use selection");
+    Wait(() => Find("Finish setup") != null && librarySetup.Load().Update == psGame.Update &&
+        librarySetup.Load().Pc == pcGame, "Express reviews discovered PC and separate PS4 update");
+    Click("Finish setup");
+    Wait(() => Find("View report") != null && librarySetup.Load().Complete, "setup completes with discovered sources");
+    Click("Data Sources");
+    ScanGames();
+    Click("Use Switch");
+    Click("Save selection");
+    Wait(() => Find("View report") != null && librarySetup.Load().Platform == "Switch", "workspace switches discovered console");
+    var savedGames = DataConfig.Read(librarySetup.Instance);
+    Expect(savedGames.Update == "" && savedGames.Packs == libraryPlan.Packs && librarySetup.Load().Pc == pcGame &&
+        savedGames.Base.EndsWith("romfs"), "server receives discovered source with PC and packs preserved");
+    window.Close();
+    imports.Restore(imports.Backups().OrderByDescending(b => b.Created).First());
+    Expect(imports.Load().Packs == beforeUpdate.Packs && Catalog.Resolve(imports.Load()).Winners["behavior/patrol"].Preview == "17" &&
+        Catalog.Resolve(baseline).Layers.Count == 2, "restore returns previous pack contents and original folder stays intact");
+
+    window = new MainWindow(imports);
+    window.Show();
+    Click("Data Packs");
+    DropPack(zipOne);
+    window.Close();
+    Click("Keep draft & exit");
+    window = new MainWindow(imports);
+    window.Show();
+    Click("Resume draft");
+    Expect(Find("Save packs") != null && Find("Install now") == null, "staged files resume as a reviewed pack folder");
+    Click("Save packs");
+    Wait(() => Find("View report") != null, "recovered pack folder validates after save");
+    window.Close();
+    var community = new Setup(PathOf("community"));
+    Task.Run(() => community.Prepare(new Plan(), events, token)).GetAwaiter().GetResult();
+    var samples = new PackRepository();
+    var disk = new PackRepository(Path.GetFullPath("examples/community"));
+    Expect(samples.Packs.Count == 5 && samples.Packs.SequenceEqual(disk.Packs), "embedded and local catalog agree");
+    foreach (var listing in samples.Packs)
+    {
+        using var prepared = samples.Prepare(community, community.Load(), listing, token);
+        Expect(Catalog.Resolve(prepared.Draft).Layers.Single().Pack.Name == listing.Id, "preview sample " + listing.Id);
+    }
+    var repoFolder = Directory.CreateDirectory(PathOf("test catalog")).FullName;
+    var repoIndex = Path.Combine(repoFolder, "catalog.json");
+    var zipListing = samples.Packs[0] with { File = "alpha.zip", Id = "alpha", Sha256 = Setup.Hash(zipOne) };
+    File.Copy(zipOne, Path.Combine(repoFolder, zipListing.File));
+    void WriteIndex(params Listing[] packs) => File.WriteAllText(repoIndex,
+        System.Text.Json.JsonSerializer.Serialize(new { schema = 1, name = "Local", packs }, System.Text.Json.JsonSerializerOptions.Web));
+    WriteIndex(zipListing);
+    using (var prepared = new PackRepository(repoFolder).Prepare(community, community.Load(), zipListing, token))
+        Expect(Catalog.Resolve(prepared.Draft).Winners.ContainsKey("custom/alpha"), "catalog ZIP includes declared resources");
+    WriteIndex(zipListing with { File = "../alpha.zip" });
+    Fails(() => new PackRepository(repoFolder), "catalog rejects parent paths");
+    WriteIndex(zipListing, zipListing);
+    Fails(() => new PackRepository(repoFolder), "catalog rejects duplicate IDs");
+    void RejectPackage(Listing listing)
+    {
+        WriteIndex(listing);
+        using var staged = new PackRepository(repoFolder).Prepare(community, community.Load(), listing, token);
+    }
+    Fails(() => RejectPackage(zipListing with { Id = "not-alpha" }), "catalog rejects wrong pack identity");
+    Fails(() => RejectPackage(zipListing with { Sha256 = new string('0', 64) }), "catalog rejects changed file");
+    Expect(community.Load().Packs == "" && !Directory.EnumerateDirectories(Path.Combine(community.Home, "packs")).Any(),
+        "catalog errors and preview cleanup leave workspace unchanged");
+
+    window = new MainWindow(community);
+    window.Show();
+    Click("Data Packs");
+    Click("Browse Packs");
+    Wait(() => HasText("Amber Cache") && HasText("5 of 5 packs"), "sample catalog opens offline");
+    Capture("community");
+    Click("Check catalog");
+    Wait(() => HasText("Verified 5 packages. Your workspace is unchanged.") && community.Load().Packs == "",
+        "catalog check does not install samples");
+    var categories = window.GetVisualDescendants().OfType<ComboBox>().Single();
+    categories.SelectedItem = "Loot";
+    Pump();
+    Expect(HasText("2 of 5 packs"), "filter by pack category");
+    TextBox PackSearch() => window.GetVisualDescendants().OfType<TextBox>()
+        .Single(box => box.PlaceholderText == "Search packs or authors");
+    var query = PackSearch();
+    query.Text = "xyz";
+    Wait(() => HasText("0 of 5 packs"), "empty search state");
+    query.Text = "AMBER";
+    Wait(() => HasText("1 of 5 packs"), "search sample catalog");
+    Click("Details");
+    Capture("community-details");
+    Click("Back to results");
+    Expect(query.Text == "AMBER" && HasText("1 of 5 packs"), "details preserve search and category");
+    Click("Details");
+    Click("Review installation");
+    Click("Install now");
+    Wait(() => Find("View report") != null && Catalog.Resolve(community.Load()).Winners["loot/grove-cache"].Owner == "amber-cache",
+        "catalog installs into Sanctuary configuration");
+    Click("Data Packs");
+    Click("Browse Packs");
+    Click("Details");
+    Expect(Find("Review replacement") != null, "matching ID offers replacement");
+    Click("Back to results");
+    PackSearch().Text = "moonlit-cache";
+    Wait(() => HasText("1 of 5 packs"), "search by pack ID");
+    Click("Details");
+    Click("Review installation");
+    Wait(() => HasText("1 shared record") && HasText("loot/grove-cache"), "catalog conflict preview");
+    Click("Cancel");
+    Click("Discard changes");
+    Expect(Catalog.Resolve(community.Load()).Layers.Count == 1, "cancel catalog install preserves active selection");
+    Click("Browse Packs");
+    Click("Details");
+    Click("Remove from workspace");
+    Click("Confirm removal");
+    Wait(() => Find("Save packs") != null && community.Load().Packs == "", "remove last catalog pack");
+    window.Close();
+    community.Restore(community.Backups().OrderByDescending(b => b.Created).First());
+    Expect(Catalog.Resolve(community.Load()).Layers.Single().Pack.Name == "amber-cache", "restore catalog removal from backup");
 }
 finally { temp.Delete(true); }
+
+sealed class CancelAtHealthCheck(CancellationTokenSource stop) : IProgress<string>
+{
+    public void Report(string text)
+    {
+        if (text.StartsWith("Checking the server")) stop.Cancel();
+    }
+}

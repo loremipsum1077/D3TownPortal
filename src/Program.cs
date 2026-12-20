@@ -10,6 +10,21 @@ public sealed class App : Application
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--apply-update", var pid, var id, var manifest])
+            return UpdateChannel.Load() is { } channel ? UpdateInstaller.Apply(pid, id, manifest, channel) : 1;
+        if (args is ["--verify-release"])
+        {
+            try
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "update.json");
+                var manifestFile = System.Text.Json.JsonSerializer.Deserialize<AppRelease>(File.ReadAllBytes(path))!;
+                if (manifestFile.Version != AppRelease.Current.ToString()) return 1;
+                manifestFile.Check(UpdateChannel.Load()!, AppRelease.Current);
+                manifestFile.Verify(Environment.ProcessPath!);
+                return 0;
+            }
+            catch { return 1; }
+        }
         if (args is ["--verify-package"])
         {
             // Exercise the embedded payload without opening or changing a user profile.
@@ -19,13 +34,14 @@ public sealed class App : Application
                 var setup = new Setup(temp.FullName);
                 var plan = new Plan();
                 setup.Prepare(plan, new Progress<string>(), CancellationToken.None).GetAwaiter().GetResult();
+                Processes.CheckData(plan.Installed, setup.Instance, "", CancellationToken.None).GetAwaiter().GetResult();
                 return setup.Verify(setup.Load(), CancellationToken.None).GetAwaiter().GetResult() == "stopped" ? 0 : 1;
             }
             catch { return 1; }
             finally { temp.Delete(true); }
         }
         using var mutex = new Mutex(true, "Local\\D3TownPortal.Desktop", out var first);
-        if (!first) return 0;
+        if (!first) return DesktopActivation.Notify(DesktopActivation.Channel) ? 0 : 1;
         return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
     }
 
@@ -50,7 +66,25 @@ public sealed class App : Application
     {
         var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "D3TownPortal");
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow(new Setup(home));
+        {
+            var window = new MainWindow(new Setup(home));
+            if (desktop.Args is [var result, var id] && result is "--updated" or "--update-failed" && Guid.TryParseExact(id, "N", out _))
+            {
+                window.UpdateResult(result == "--updated");
+                window.Opened += (_, _) => UpdateInstaller.ReportOpened(id);
+                _ = UpdateInstaller.CleanHelper(id, result == "--updated");
+            }
+            desktop.MainWindow = window;
+            var shutdown = new CancellationTokenSource();
+            var listener = DesktopActivation.Listen(DesktopActivation.Channel,
+                () => Avalonia.Threading.Dispatcher.UIThread.Post(window.BringForward), shutdown.Token);
+            desktop.Exit += (_, _) =>
+            {
+                shutdown.Cancel();
+                listener.GetAwaiter().GetResult();
+                shutdown.Dispose();
+            };
+        }
         base.OnFrameworkInitializationCompleted();
     }
 }
