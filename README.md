@@ -10,7 +10,7 @@
 
 **Workspace manager for [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
 
-A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. A **Play** button that starts the server and the PC client is still being built; until then follow [Playing with the PC client](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/PC-COMPATIBILITY.md#playing-with-the-pc-client) in D3Sanctuary.
+A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. Play still needs the game server and launcher built from your own copies first: see [Playing with the PC client](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/PC-COMPATIBILITY.md#playing-with-the-pc-client) in D3Sanctuary.
 
 It does not bundle Diablo III, and it does not offer a public server.
 
@@ -181,6 +181,9 @@ After the first setup, TownPortal opens **Home**. The sidebar stays available as
 
 | Page | Actions |
 | --- | --- |
+| Play | Starts the login server, TLS front, game server, gateway and the PC client, shows each step as it starts, and stops them all when the game closes or you press **Stop**. It writes `play.json` in the workspace from the PC client and Switch game data in Data Sources and the two source checkouts you choose here. |
+| Accounts | Lists the local accounts and their heroes with class, level, hardcore and last played time. Reading is safe while the game runs. |
+| Logs | Shows each play run's log per program (the ten newest runs are kept) and creates a bug report zip with paths and names replaced. Read the zip before you share it. |
 | Backups | Name, compare, restore and transfer backups, set history limits or review unused builds. |
 | Home | **Recheck** verifies the installed server, local instance and selected sources. Both required checks can pass with no optional data. **Fix** opens the affected page. **Restore** runs instance setup again if the configuration is missing. |
 | Setup | Change or repair the installation without reselecting optional data. |

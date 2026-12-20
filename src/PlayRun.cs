@@ -1,0 +1,178 @@
+using System.Text.Json;
+
+namespace TownPortal;
+
+// The launcher side of `d3sanctuary play`, `heroes` and the run logs. Kept free
+// of UI so the checks can test it.
+public static class PlayRun
+{
+    public const string ConfigFile = "play.json";
+
+    public sealed record Config(string Checkout, string Client, string GameData, string Decomp);
+
+    public sealed record Event(string Kind, string Id, string Text, string? Code = null, bool Ok = false,
+        string? Service = null, string? Name = null)
+    {
+        public bool Terminal => Code != null;
+    }
+
+    public sealed record Hero(long Id, string Name, string Class, long Level, bool Hardcore, bool Seasonal,
+        DateTimeOffset? LastPlayed);
+
+    public sealed record Account(long Id, string Name, Hero[] Heroes);
+
+    // The unmodified client inside the PC client folder that Setup checked.
+    public static string ClientExe(string pc) => Path.Combine(pc, "x64", "Diablo III64.exe");
+
+    public static Config? ReadConfig(string instance)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(instance, ConfigFile)));
+            var root = doc.RootElement;
+            if (root.GetProperty("Schema").GetInt32() != 1) return null;
+            string Get(string key) => root.TryGetProperty(key, out var value) ? value.GetString() ?? "" : "";
+            return new(Get("Checkout"), Get("Client"), Get("GameData"), Get("Decomp"));
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or KeyNotFoundException
+            or UnauthorizedAccessException) { return null; }
+    }
+
+    // Writes play.json. Keeps any keys a developer added by hand, such as Python.
+    public static void WriteConfig(string instance, Config config)
+    {
+        foreach (var (label, path) in new[] { ("Sanctuary checkout", config.Checkout), ("PC client", config.Client),
+                     ("Switch game data", config.GameData), ("NSDiablo3Decomp checkout", config.Decomp) })
+            if (path == "" || !Path.IsPathFullyQualified(path))
+                throw new InvalidDataException($"Choose the {label} folder first.");
+        var values = new Dictionary<string, object>();
+        var file = Path.Combine(instance, ConfigFile);
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(file));
+            foreach (var property in doc.RootElement.EnumerateObject())
+                if (property.Value.ValueKind == JsonValueKind.String) values[property.Name] = property.Value.GetString()!;
+        }
+        catch (Exception e) when (e is IOException or JsonException or InvalidOperationException) { }
+        values["Schema"] = 1;
+        values["Checkout"] = Slashes(config.Checkout);
+        values["Client"] = Slashes(config.Client);
+        values["GameData"] = Slashes(config.GameData);
+        values["Decomp"] = Slashes(config.Decomp);
+        Directory.CreateDirectory(instance);
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(values, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, file, true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    static string Slashes(string path) => path.Replace('\\', '/');
+
+    public static Event Parse(string line)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "play")
+                throw new JsonException();
+            string? Text(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() : null;
+            if (root.TryGetProperty("code", out var code))
+                return new("terminal", "", "", code.GetString() ?? "", root.GetProperty("ok").GetBoolean(), Text("service"));
+            return new(Text("event") ?? throw new JsonException(), Text("id") ?? "", Text("text") ?? "", Name: Text("name"));
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build with play support.");
+        }
+    }
+
+    public static string Program(string id) => id switch
+    {
+        "login" => "login server", "tls" => "TLS front", "game" => "game server", "gateway" => "PC gateway",
+        "client" => "game", "tables" => "message tables", _ => id
+    };
+
+    // What a terminal code means, in words for the person.
+    public static string Explain(string code, string? service) => code switch
+    {
+        "stopped" => "Stopped.",
+        "play_unconfigured" or "play_config_invalid" => "Play setup is incomplete. Check the folders below and start again.",
+        "client_missing" => "The PC client was not found. Check the PC client in Data Sources.",
+        "client_unsupported" => "This PC client build is not supported. Play needs Windows build 2.8.0.99920.",
+        "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
+        "decomp_missing" => "The NSDiablo3Decomp checkout was not found. Check the folder below.",
+        "program_missing" => $"A program is missing: {service ?? "unknown"}. Build the game server and launcher in your checkout first.",
+        "tables_failed" => "Making the message tables failed. Open Logs for details.",
+        "port_in_use" => $"Another program uses the {Program(service ?? "")} port. Close it and start again.",
+        "service_failed" => $"The {Program(service ?? "")} stopped unexpectedly. Open Logs for details.",
+        "service_timeout" => $"The {Program(service ?? "")} did not answer in time. Open Logs for details.",
+        "client_failed" => "The game could not be started. Open Logs for details.",
+        "already_running" => "Sanctuary is already running in this workspace.",
+        "busy" => "Another operation is in progress. Wait a moment and retry.",
+        "setup_required" => "Finish setup for this workspace first.",
+        "invalid_arguments" => "This D3Sanctuary build has no play support. Upgrade the server first.",
+        _ => $"Sanctuary reported {code}. Open Logs for details."
+    };
+
+    public static Account[] ParseHeroes(string output)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "heroes")
+                throw new JsonException();
+            if (root.GetProperty("code").GetString() == "invalid_arguments")
+                throw new NotSupportedException("This D3Sanctuary build cannot list heroes. Upgrade the server first.");
+            if (!root.GetProperty("ok").GetBoolean())
+                throw new InvalidDataException(Explain(root.GetProperty("code").GetString() ?? "", null));
+            return root.GetProperty("accounts").EnumerateArray().Select(account => new Account(
+                account.GetProperty("id").GetInt64(), account.GetProperty("name").GetString() ?? "",
+                account.GetProperty("heroes").EnumerateArray().Select(hero => new Hero(
+                    hero.GetProperty("id").GetInt64(), hero.GetProperty("name").GetString() ?? "",
+                    hero.GetProperty("class").GetString() ?? "", hero.GetProperty("level").GetInt64(),
+                    hero.GetProperty("hardcore").GetBoolean(), hero.GetProperty("seasonal").GetBoolean(),
+                    hero.GetProperty("lastPlayed").ValueKind == JsonValueKind.Number
+                        ? DateTimeOffset.FromUnixTimeSeconds(hero.GetProperty("lastPlayed").GetInt64()) : null)).ToArray()))
+                .ToArray();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that can list heroes.");
+        }
+    }
+
+    public static string ClassLabel(string name) => name switch
+    {
+        "DemonHunter" => "Demon Hunter", "WitchDoctor" => "Witch Doctor", _ => name
+    };
+
+    // Run folders below logs, newest first. Their names are UTC times.
+    public static string[] Runs(string instance)
+    {
+        var logs = Path.Combine(instance, "logs");
+        if (!Directory.Exists(logs)) return [];
+        return Directory.EnumerateDirectories(logs).Select(Path.GetFileName).OfType<string>()
+            .Where(name => System.Text.RegularExpressions.Regex.IsMatch(name, @"^\d{8}-\d{6}(-\d+)?$"))
+            .OrderDescending(StringComparer.Ordinal).ToArray();
+    }
+
+    public static string RunLabel(string run) =>
+        DateTime.TryParseExact(run[..15], "yyyyMMdd-HHmmss", null,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var time) ? time.ToLocalTime().ToString("g") : run;
+
+    // The end of a log, read with sharing so a running program can keep writing.
+    public static string Tail(string file, int lines = 400, int bytes = 256 * 1024)
+    {
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (stream.Length > bytes) stream.Seek(-bytes, SeekOrigin.End);
+        using var reader = new StreamReader(stream);
+        var text = reader.ReadToEnd().Replace("\r\n", "\n").Split('\n');
+        return string.Join(Environment.NewLine, text.Skip(Math.Max(0, text.Length - lines)));
+    }
+}

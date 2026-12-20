@@ -73,6 +73,50 @@ try
         DesktopSmoke.Run(PathOf("native desktop"));
         return;
     }
+
+    {
+        const string head = "{\"schema\":1,\"version\":\"0.1.0\",\"command\":\"play\",";
+        var step = PlayRun.Parse(head + "\"event\":\"step\",\"id\":\"login\",\"text\":\"Starting login\"}");
+        Expect(step is { Kind: "step", Id: "login", Terminal: false }, "play step event");
+        var stub = PlayRun.Parse(head + "\"event\":\"stub\",\"name\":\"Foo::Bar\",\"stage\":\"x\",\"text\":\"t\"}");
+        Expect(stub is { Kind: "stub", Name: "Foo::Bar" }, "play stub event");
+        var failed = PlayRun.Parse(head + "\"ok\":false,\"code\":\"service_failed\",\"state\":\"stopped\",\"playable\":false,\"service\":\"game\"}");
+        Expect(failed is { Terminal: true, Ok: false, Code: "service_failed", Service: "game" }, "play terminal failure");
+        Expect(PlayRun.Explain("service_failed", "game").Contains("game server"), "play failure explained");
+        Fails(() => PlayRun.Parse("{\"schema\":1,\"command\":\"start\",\"code\":\"started\",\"ok\":true}"), "play rejects other commands");
+        Fails(() => PlayRun.Parse("not json"), "play rejects garbage");
+
+        var accounts = PlayRun.ParseHeroes("{\"schema\":1,\"version\":\"0.1.0\",\"command\":\"heroes\",\"ok\":true," +
+            "\"code\":\"heroes_listed\",\"state\":\"unknown\",\"playable\":false,\"accounts\":[{\"id\":1,\"name\":\"Local\"," +
+            "\"heroes\":[{\"id\":1,\"name\":\"Aldric\",\"class\":\"DemonHunter\",\"level\":12,\"hardcore\":true," +
+            "\"seasonal\":false,\"female\":false,\"created\":0,\"lastPlayed\":60}]}]}");
+        Expect(accounts is [{ Name: "Local", Heroes: [{ Name: "Aldric", Level: 12, Hardcore: true }] }]
+            && accounts[0].Heroes[0].LastPlayed == DateTimeOffset.FromUnixTimeSeconds(60)
+            && PlayRun.ClassLabel(accounts[0].Heroes[0].Class) == "Demon Hunter", "heroes listed");
+        Fails(() => PlayRun.ParseHeroes("{\"schema\":1,\"command\":\"heroes\",\"ok\":false,\"code\":\"setup_required\"}"),
+            "heroes failure");
+
+        var instance = PathOf("play instance");
+        Directory.CreateDirectory(instance);
+        File.WriteAllText(Path.Combine(instance, PlayRun.ConfigFile), "{\"Schema\":1,\"Python\":\"py\"}");
+        var root = Path.GetFullPath(instance);
+        PlayRun.WriteConfig(instance, new(Path.Combine(root, "a"), Path.Combine(root, "b.exe"), Path.Combine(root, "c"), Path.Combine(root, "d")));
+        var config = PlayRun.ReadConfig(instance);
+        Expect(config != null && config.Checkout == Path.Combine(root, "a").Replace('\\', '/')
+            && File.ReadAllText(Path.Combine(instance, PlayRun.ConfigFile)).Contains("\"Python\": \"py\""), "play.json written, extra keys kept");
+        Fails(() => PlayRun.WriteConfig(instance, new("relative", "b", "c", "d")), "play.json needs full paths");
+
+        foreach (var run in new[] { "20261220-101500", "20261221-080000", "notes" })
+            Directory.CreateDirectory(Path.Combine(instance, "logs", run));
+        Expect(PlayRun.Runs(instance) is ["20261221-080000", "20261220-101500"], "runs newest first");
+        var log = Path.Combine(instance, "logs", "20261221-080000", "game.log");
+        File.WriteAllLines(log, Enumerable.Range(1, 1000).Select(i => $"line {i}"));
+        using (new FileStream(log, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            var tail = PlayRun.Tail(log, 10).Split(Environment.NewLine);
+            Expect(tail.Length == 10 && tail[^2] == "line 1000", "log tail while the program writes");
+        }
+    }
     InstallationChecks.Run(PathOf("installation tests"), Expect, Fails);
     if (args is ["--installations"]) return;
     UpdateChecks.Run(PathOf("updates"), Expect);

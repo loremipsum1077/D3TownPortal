@@ -9,7 +9,7 @@ namespace TownPortal;
 
 public sealed partial class MainWindow
 {
-    enum Section { Home, Workspaces, Backups, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
+    enum Section { Home, Play, Logs, Accounts, Workspaces, Backups, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
     Section section;
     bool consoleTab;
     DefinitionIssue? repair;
@@ -25,7 +25,7 @@ public sealed partial class MainWindow
         toggle.IsCheckedChanged += (_, _) =>
         {
             if (plan.Advanced == toggle.IsChecked) return;
-            if (child != null)
+            if (child != null && !playing)
             {
                 toggle.IsChecked = true;
                 message.Text = "Stop the synthetic instance in Developer tools before leaving Advanced mode.";
@@ -79,6 +79,9 @@ public sealed partial class MainWindow
             rail.Children.Add(link);
         }
         Link(Section.Home, "Home");
+        Link(Section.Play, "Play");
+        Link(Section.Accounts, "Accounts");
+        Link(Section.Logs, "Logs");
         Link(Section.Setup, "Setup");
         Link(Section.Sources, "Data Sources");
         Link(Section.Packs, "Data Packs");
@@ -99,6 +102,9 @@ public sealed partial class MainWindow
             case Section.Sources: EditSources(editing ?? plan.Copy()); break;
             case Section.Packs: EditPacks(editing ?? plan.Copy()); break;
             case Section.Coverage: LoadCoverage(); break;
+            case Section.Play: PlayPage(); break;
+            case Section.Logs: LogsPage(); break;
+            case Section.Accounts: AccountsPage(); break;
             default: RefreshChecks(); break;
         }
     }
@@ -236,7 +242,8 @@ public sealed partial class MainWindow
     {
         Heading("Advanced mode", "Developer tools", "Starting the test server loads saved data sources. Marker and walk tests use synthetic data.");
         body.Children.Add(Panel(Stack(7, Text(checks.Instance.Detail, 16, Ivory, true), Text(plan.Installed, 14, Muted))));
-        if (checks.ReadyCount == 2)
+        if (playing) body.Children.Add(Text("Play is running. Stop it on the Play page first.", 14, Amber));
+        else if (checks.ReadyCount == 2)
         {
             var running = checks.Running || child != null;
             if (activeSources != null) body.Children.Add(Text(activeSources, 14, Gold, true));
