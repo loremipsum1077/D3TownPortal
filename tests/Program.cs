@@ -1553,6 +1553,11 @@ try
     versionTest.ExportBackup(versionTest.Backups()[0], packZip, true, token);
     versionTest.ImportBackup(packZip, token);
     var portablePlan = versionTest.Backups().Select(versionTest.BackupPlan).First(x => x.Packs != starting.Packs && x.Packs != initial.Packs);
+    if (Setup.PackList(portablePlan) != Setup.PackList(starting))
+    {
+        Console.WriteLine("DIAG portable=" + Setup.PackList(portablePlan).Replace("\n", " | ") + " starting=" + Setup.PackList(starting).Replace("\n", " | "));
+        foreach (var b in versionTest.Backups()) Console.WriteLine($"DIAG backup {b.Created:O} {b.Reason} packsDiffer={versionTest.BackupPlan(b).Packs != starting.Packs}/{versionTest.BackupPlan(b).Packs != initial.Packs}");
+    }
     Expect(Setup.PackList(portablePlan) == Setup.PackList(starting), "portable backup retains versions and requirements");
     var originalOrder = Catalog.Discover(starting).Select(l => l.Pack.Name).ToArray();
     var originalVersions = PackVersion.Read(starting, Catalog.Discover(starting));
