@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         UpgradeOffer(child != null);
         if (child != null)
         {
-            body.Children.Add(Text("Stop the synthetic instance before changing the server.", 15, Amber));
+            body.Children.Add(Text("Stop Sanctuary before changing the server.", 15, Amber));
             Footer(new Border(), Button("Developer tools", () => Navigate(Section.Developer), true));
             return;
         }

@@ -109,6 +109,42 @@ public static class Processes
         return Decode(result.Output, command, result.Exit);
     }
 
+    // Play waits up to a minute for the client to close and the game server to save.
+    public static async Task<Reply> StopPlay(string path, string instance, CancellationToken token)
+    {
+        var result = await Run(path, ["stop", "--data-dir", instance, "--json"], 90, token);
+        return Decode(result.Output, "stop", result.Exit);
+    }
+
+    public static async Task<PlayRun.Account[]> Heroes(string path, string instance, CancellationToken token)
+    {
+        var result = await Run(path, ["heroes", "--data-dir", instance, "--json"], 30, token);
+        return PlayRun.ParseHeroes(result.Output);
+    }
+
+    // Returns the zip's file name below bugreports.
+    public static async Task<string> BugReport(string path, string instance, CancellationToken token)
+    {
+        var result = await Run(path, ["bugreport", "--data-dir", instance, "--json"], 120, token);
+        try
+        {
+            using var doc = JsonDocument.Parse(result.Output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "bugreport")
+                throw new JsonException();
+            var code = root.GetProperty("code").GetString() ?? "";
+            if (result.Exit != 0 || code != "report_written")
+                throw new InvalidDataException(PlayRun.Explain(code, null));
+            var name = root.GetProperty("report").GetString() ?? "";
+            if (name == "" || name != Path.GetFileName(name)) throw new JsonException();
+            return name;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            throw new InvalidDataException("This D3Sanctuary build cannot write bug reports. Upgrade the server first.");
+        }
+    }
+
     // Avoid opening large exports (including media) every time Home is shown.
     public static async Task<DefinitionReport?> Validate(string exe, string folder, bool full, CancellationToken token)
     {
