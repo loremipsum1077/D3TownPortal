@@ -141,6 +141,9 @@ public sealed partial class MainWindow
                     case "client_exited": playState = "The game closed. Stopping…"; break;
                 }
                 var text = item.Kind == "stub" ? $"Reached an unfinished game function: {item.Name}" : item.Text;
+                // Waiting stages repeat one line every ten seconds; keep only the newest.
+                if (item.Kind == "progress" && playLines.Count > 0 && playLines[^1].EndsWith("  " + text))
+                    playLines.RemoveAt(playLines.Count - 1);
                 playLines.Add($"{DateTime.Now:T}  {text}");
                 if (playLines.Count > 200) playLines.RemoveAt(0);
                 if (section == Section.Play && plan.Page == Step.Home && busy == null)
