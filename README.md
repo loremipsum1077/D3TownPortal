@@ -1,6 +1,18 @@
+> [!CAUTION]
+> Diablo is a registered trademark and Diablo III is the intellectual property of Blizzard Entertainment. D3TownPortal and its associated repositories are NOT affiliated with or endorsed by Blizzard Entertainment, Nintendo or Sony Interactive Entertainment, and we claim no rights to the game.
+>
+> **You must own every version of Diablo III that this project works with:** the Windows PC game from Battle.net, and the Nintendo Switch and PlayStation 4 releases whose data it reads. TownPortal only points the server at your own copies. It never bundles, downloads or shares game files, game data or keys.
+
+> [!IMPORTANT]
+> This project is for fun and education only. It is intended for **local gameplay** with no internet, on your own computer, much like playing the game offline on a console. TownPortal does not offer, sponsor or support public servers.
+
 # D3TownPortal
 
-A Windows x64 desktop setup guide for D3Sanctuary. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. Gameplay is still in development.
+**Workspace manager for [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
+
+A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. A **Play** button that starts the server and the PC client is still being built; until then follow [Playing with the PC client](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/PC-COMPATIBILITY.md#playing-with-the-pc-client) in D3Sanctuary.
+
+It does not bundle Diablo III, and it does not offer a public server.
 
 ## What’s new in 0.1.4
 
@@ -223,3 +235,11 @@ python -B -m unittest discover  # Optional Python prototype tests
 The optional `--pc` check inspects a locally detected client. The default checks require no game files.
 
 The original Python prototype is retained for comparison and optional full-host diagnostics. Its independent **Test console server** action requires the sibling's `tools/local_server_smoke.py` and full host. The last PS4 checks failed during initialization. The packaged desktop application has no Python dependency.
+
+## License
+
+D3TownPortal is under the [MIT license](LICENSE). What a released `D3TownPortal.exe` carries of others' work, including the bundled D3Sanctuary server (GPL-2.0), is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+The license covers only the code written in this repository. It grants nothing for Diablo III, its data or its assets, which stay the property of their owners.
+
+This project is not affiliated with or endorsed by Blizzard Entertainment.
