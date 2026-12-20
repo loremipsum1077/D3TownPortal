@@ -14,7 +14,8 @@ public sealed partial class PackInstall
         {
             Directory.CreateDirectory(copy.folder);
             var choices = new List<PackChoice>();
-            foreach (var layer in Catalog.Discover(selection))
+            var installed = Catalog.Discover(selection);
+            foreach (var layer in installed)
             {
                 token.ThrowIfCancellationRequested();
                 if (layer.Pack.Error != null) throw new InvalidDataException(layer.Pack.Error);
@@ -22,6 +23,7 @@ public sealed partial class PackInstall
             }
             copy.Draft.PackOrder = choices.ToArray();
             Catalog.Resolve(copy.Draft);
+            copy.versionDigest = PackVersion.Write(copy.Draft, PackVersion.Read(selection, installed));
             return copy;
         }
         catch { copy.Dispose(); throw; }
@@ -47,6 +49,7 @@ public sealed partial class Setup
             path.StartsWith(Path.GetFullPath(Home) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Save a ZIP outside TownPortal settings.");
         var plan = BackupPlan(backup);
+        includePacks &= plan.Packs != "";
         using var copy = includePacks ? PackInstall.CopySelection(this, plan, token) : null;
         if (copy != null)
         {
@@ -106,8 +109,11 @@ public sealed partial class Setup
             var plan = ReadPlan(State);
             plan.Pc = workspace.Pc;
             ApplySources(plan, workspace.Sources);
-            if (doc.IncludesPacks) plan.Packs = Path.Combine(temp.FullName, "packs");
-            using var copy = doc.IncludesPacks ? PackInstall.CopySelection(this, plan, token) : null;
+            var packed = Path.Combine(temp.FullName, "packs");
+            // Older exports could request embedded packs for an empty selection.
+            bool embedded = doc.IncludesPacks && (plan.PackOrder.Length != 0 || Directory.Exists(packed));
+            if (doc.IncludesPacks) plan.Packs = embedded ? packed : "";
+            using var copy = embedded ? PackInstall.CopySelection(this, plan, token) : null;
             token.ThrowIfCancellationRequested();
             Snapshot(copy?.Draft ?? plan, doc.Name, doc.Notes, false);
             copy?.KeepFiles();

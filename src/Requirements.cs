@@ -55,7 +55,7 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
         var console = Requirement.Inspect("Console data", () => plan.ConsoleSummary(token),
             plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
-        var packs = Requirement.Inspect("Custom packs", plan.PackSummary, plan.Packs != "");
+        var packs = Requirement.Inspect("Custom packs", () => { PackVersion.Check(plan); return plan.PackSummary(); }, plan.Packs != "");
         return new(server, instance, client, console, packs, running);
     }
 }

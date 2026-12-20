@@ -4,7 +4,7 @@
 
 ## Enable Windows builds
 
-Set the repository variable **SANCTUARY_SHA** to a full 40-character commit from the same owner's public D3Sanctuary repository. It must include the native `d3sanctuary` target with `src/data_sources.cpp`. Until then the workflow reports that only source checks ran. A manual run accepts a candidate SHA for testing. Tags require the configured pin.
+Development builds default to D3Sanctuary commit `93ac94e60a80f95e62d3dbe405c696562dfeb577`. To override it, set **SANCTUARY_SHA** to a full 40-character commit in the same owner’s public D3Sanctuary repository. A manual run can test a candidate SHA. The selected build must include the native `d3sanctuary` target and report `nativeData: true` from `doctor`. Release tags require an explicit repository pin and the update public key.
 
 Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkout, including the automated tests and an offline package smoke test. The optional interactive Windows tray test remains local. CI artifacts expire after seven days. Ordinary builds use a disposable development key. Use the signed draft assets for distribution.
 
@@ -17,7 +17,7 @@ Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkou
 
 ## Prepare a release
 
-Change the version in `src/TownPortal.csproj` and `Build.ps1` together. Review the pinned dependency, test on main and push a matching tag such as `v0.1.3` when ready. Mismatched tags or missing release configuration fail the run.
+Change the version in `src/TownPortal.csproj` and `Build.ps1` together. Review the pinned dependency, test on main and push a matching tag such as `v0.1.4` when ready. Mismatched tags or missing release configuration fail the run.
 
 The tag build embeds the public key and optional feed, then passes the verified application to a separate signing job. A fresh runner verifies the signed manifest using the app and produces SHA256SUMS. The final job alone has repository write permission. It checks the hashes and creates a draft with D3TownPortal.exe, update.json and SHA256SUMS. Review the notes and test a local upgrade before publishing. Publishing is manual.
 

@@ -40,8 +40,9 @@ jobs:
             if (!$env:SANCTUARY -or !$env:PUBLIC_KEY) { throw 'Configure SANCTUARY_SHA and TOWNPORTAL_UPDATE_PUBLIC_KEY for releases.' }
           }
           if (!$env:SANCTUARY) {
-            '::warning::Windows build skipped until SANCTUARY_SHA points to a published commit with native data support.'
-            'Only source checks ran. Configure SANCTUARY_SHA to enable Windows tests and packaging.' >> $env:GITHUB_STEP_SUMMARY
+            # Test ordinary pushes against the reviewed native build. Release tags
+            # still require the repository owner to set an explicit pin above.
+            $env:SANCTUARY = '93ac94e60a80f95e62d3dbe405c696562dfeb577'
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "sanctuary=$env:SANCTUARY" >> $env:GITHUB_OUTPUT
@@ -49,7 +50,6 @@ jobs:
   windows:
     name: Build and test Windows x64
     needs: source
-    if: needs.source.outputs.sanctuary != ''
     runs-on: windows-2022
     timeout-minutes: 35
     steps:

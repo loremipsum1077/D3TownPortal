@@ -242,7 +242,7 @@ public sealed partial class Setup
     public void Restore(BackupInfo backup)
     {
         CheckStopped(Current.Id);
-        var restored = BackupPlan(backup);
+        var restored = RestoreSelection(backup);
         restored.Page = Step.Home;
         Snapshot(Load(), "Before restore");
         WritePlan(Current.Id, restored, true);

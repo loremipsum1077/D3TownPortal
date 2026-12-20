@@ -30,6 +30,14 @@ public sealed partial class MainWindow
         void PacksPage() => Navigate(Section.Packs);
         if (checks.ReadyCount != 2)
         {
+            if (!checks.Server.Passed && child == null)
+            {
+                Show(plan.Detached ? "Your workspace is saved" : "Recover your installation",
+                    "Find the previous copy or install the bundled server. Your data stays in place.",
+                    Row(6, Button("Locate…", () => InstallationAction(InstallAction.Locate)),
+                        Button(plan.Detached ? "Reinstall…" : "Repair…", () => InstallationAction(InstallAction.Repair), true)), true);
+                return;
+            }
             Show("Game data check paused", "Restore the local workspace below to check game data.",
                 Button("Open setup", () => Navigate(Section.Setup)));
             return;

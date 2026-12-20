@@ -73,6 +73,7 @@ public sealed partial class MainWindow
     async Task Start(CancellationToken token)
     {
         await setup.Verify(plan, token);
+        await Task.Run(() => PackVersion.Check(setup.Load()), token);
         var process = Processes.Start(plan.Installed, ["start", "--synthetic", "--data-dir", setup.Instance, "--json"]);
         try
         {

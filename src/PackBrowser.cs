@@ -19,33 +19,39 @@ public sealed partial class MainWindow
         mine.IsTabStop = browsing;
         browse.IsTabStop = !browsing;
         var tabs = Row(6, mine, browse);
-        if (!browsing && repositoryFolder != null) tabs.Children.Add(Button("Use samples", () => BrowsePacks(null)));
+        if (!browsing)
+        {
+            tabs.Children.Add(Button("Roll back packs", PackHistory));
+            if (repositoryFolder != null) tabs.Children.Add(Button("Samples", () => BrowsePacks(null)));
+        }
         return tabs;
     }
 
-    void BrowsePacks(string? folder)
+    void BrowsePacks(string? folder, bool earlier = false)
     {
-        if (Guard(() => { Navigate(Section.Packs); BrowsePacks(folder); })) return;
+        if (Guard(() => { Navigate(Section.Packs); BrowsePacks(folder, earlier); })) return;
         PackRepository? repository = null;
         List<Layer> installed = [];
+        Dictionary<string, PackVersion> versions = [];
         Run(Operation.PackCatalog, "Reading the local catalog…", token => Task.Run(() =>
         {
-            try { repository = new PackRepository(folder); }
+            try { repository = new PackRepository(folder, earlier); }
             catch (Exception ex) when (folder != null && ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 throw new InvalidDataException("Couldn’t load catalog.json. Check the folder or use the sample catalog. " + ex.Message, ex);
             }
             installed = Catalog.Discover(plan);
+            versions = PackVersion.Read(plan, installed);
             token.ThrowIfCancellationRequested();
         }, token), () =>
         {
             EndEdit();
             repositoryFolder = folder;
-            ShowCatalog(repository!, installed);
+            ShowCatalog(repository!, installed, versions);
         });
     }
 
-    void ShowCatalog(PackRepository repository, List<Layer> installed)
+    void ShowCatalog(PackRepository repository, List<Layer> installed, Dictionary<string, PackVersion> versions)
     {
         body.Children.Clear();
         scroll.Offset = default;
@@ -67,7 +73,26 @@ public sealed partial class MainWindow
         const int size = 10;
         var controls = Stack(10, GridOf("*,10,170", search, new Border(), category),
             GridOf("*,Auto", Text(repository.Name, 15, Gold, true), count), results);
+        var updates = repository.Packs.Where(p => repository.Newer(p, versions)).ToArray();
+        if (updates.Length > 0)
+            controls.Children.Insert(0, GridOf("*,Auto",
+                Text(updates.Length == 1 ? "1 update available" : $"{updates.Length} updates available", 15, Gold, true),
+                Button("Update all", () => Preview(updates), true)));
         body.Children.Add(controls);
+
+        void Preview(Listing[] roots)
+        {
+            Run(Operation.PackImport, "Checking versions, dependencies and package files…", token => Task.Run(() =>
+            {
+                pendingInstall = repository.PrepareBatch(setup, plan, roots, token);
+            }, token), () => EditPacks(pendingInstall!.Draft));
+        }
+
+        string? Blocked(Listing item)
+        {
+            try { repository.Resolve([item], installed, versions, plan.Version); return null; }
+            catch (InvalidDataException e) { return e.Message; }
+        }
 
         void Remove(Listing pack)
         {
@@ -91,7 +116,18 @@ public sealed partial class MainWindow
                 Text($"{pack.Category}   /   {pack.Author}   /   v{pack.Version}", 14, Gold),
                 Text(pack.Description), Text($"Pack ID   ·   {pack.Id}", 14, Muted),
                 Text($"File   ·   {pack.File}", 14, Muted));
-            text.Children.Add(Text(present
+            var newer = repository.Newer(pack, versions);
+            var problem = Blocked(pack);
+            if (versions.TryGetValue(pack.Id, out var known))
+                text.Children.Add(Text($"Installed v{known.Version}   /   Catalog v{pack.Version}", 15, Gold, true));
+            if (pack.Changes != null) text.Children.Add(Text(pack.Changes, 14, Ivory));
+            foreach (var need in pack.Requires ?? [])
+                text.Children.Add(Text($"Requires {need.Id} v{need.Minimum} or later. Included automatically if needed.", 14, Gold));
+            if (problem != null) text.Children.Add(Text(problem, 15, Amber, true));
+            else if (newer) text.Children.Add(Text("Review the update and any required packs together. Roll back from My Packs.", 14, Muted));
+            else if (known?.Source == repository.Source)
+                text.Children.Add(Text("This version is installed. Review a replacement to reinstall it.", 14, Muted));
+            else text.Children.Add(Text(present
                 ? "My Packs already has this ID. Installing replaces all matching copies in this workspace. The catalog version may differ from yours."
                 : "TownPortal checks the file against the local catalog and previews any shared records before installing.", 14, present ? Amber : Muted));
             var card = Panel(text);
@@ -107,7 +143,10 @@ public sealed partial class MainWindow
             }
             if (present)
             {
-                text.Children.Add(Button("Remove from workspace…", () =>
+                var users = versions.Values.Where(v => v.Requires.Any(r => r.Id == pack.Id)).Select(v => v.Id).ToArray();
+                if (users.Length > 0)
+                    text.Children.Add(Text("Required by " + string.Join(", ", users) + ". Remove these packs first.", 14, Amber));
+                else text.Children.Add(Button("Remove from workspace…", () =>
                 {
                     text.Children.Clear();
                     text.Children.Add(Text($"Remove {pack.Title}?", 20, Gold, true));
@@ -115,13 +154,10 @@ public sealed partial class MainWindow
                     Footer(Button("Back to results", Back), Button("Confirm removal", () => Remove(pack), true));
                 }));
             }
-            Footer(Button("Back to results", Back), Button(present ? "Review replacement" : "Review installation", () =>
-            {
-                Run(Operation.PackImport, "Verifying the catalog package…", token => Task.Run(() =>
-                {
-                    pendingInstall = repository.Prepare(setup, plan, pack, token);
-                }, token), () => EditPacks(pendingInstall!.Draft));
-            }, true));
+            var action = Button(newer ? "Review update" : present ? "Review replacement" : "Review installation",
+                () => Preview([pack]), true);
+            action.IsEnabled = problem == null;
+            Footer(Button("Back to results", Back), action);
         }
 
         void Render()
@@ -136,10 +172,20 @@ public sealed partial class MainWindow
                 var copies = installed.Where(l => l.Pack.Error == null && l.Pack.Name == pack.Id).ToArray();
                 var present = copies.Length > 0;
                 var label = present ? copies.Any(l => l.Enabled) ? "Enabled" : "Disabled" : pack.Category;
+                var current = versions.GetValueOrDefault(pack.Id);
+                if (current != null)
+                {
+                    label += $" v{current.Version}";
+                    if (repository.Newer(pack, versions)) label += $"  →  v{pack.Version} available";
+                    else if (current.Source != repository.Source) label += "  ·  Different catalog";
+                }
+                else if (present) label += "  ·  Local version unknown";
+                else label += $"  ·  v{pack.Version}";
+                if (pack.Receipt(repository.Source).Incompatible(plan.Version) != null) label += "  ·  Incompatible";
                 var details = Button("Details", () => Details(pack, present));
                 AutomationProperties.SetName(details, $"Details for {pack.Title}");
                 var info = Stack(4, Text(pack.Title, 17, Ivory, true),
-                    Text($"{label}   ·   {pack.Author}   ·   v{pack.Version}", 13, Gold), Text(pack.Summary, 14, Muted));
+                    Text($"{label}   ·   {pack.Author}", 13, Gold), Text(pack.Summary, 14, Muted));
                 var card = Panel(GridOf("*,12,Auto", info, new Border(), details));
                 card.Padding = new Thickness(16, 12);
                 results.Children.Add(card);
@@ -168,12 +214,16 @@ public sealed partial class MainWindow
             });
             var actions = Row(6, choose);
             if (!repository.Sample) actions.Children.Add(Button("Use samples", () => BrowsePacks(null)));
+            else actions.Children.Add(Button(repository.Earlier ? "Latest samples" : "Earlier samples",
+                () => BrowsePacks(null, !repository.Earlier)));
             var validate = Button("Check catalog", () =>
                 Run(Operation.PackCatalog, "Checking each package in temporary storage…",
                     token => Task.Run(() => repository.ValidateAll(token), token),
                     () => message.Text = $"Verified {repository.Packs.Count} packages. Your workspace is unchanged."));
             validate.IsEnabled = repository.Packs.Count > 0;
-            Footer(actions, Row(6, validate, Button("Refresh", () => BrowsePacks(repositoryFolder))));
+            foreach (var button in actions.Children.OfType<Button>().Append(validate))
+                button.Padding = new Thickness(9, 10);
+            Footer(actions, Row(6, validate, Button("Refresh", () => BrowsePacks(repositoryFolder, repository.Earlier))));
         }
         search.TextChanged += (_, _) => { page = 0; Render(); };
         category.SelectionChanged += (_, _) => { page = 0; Render(); };

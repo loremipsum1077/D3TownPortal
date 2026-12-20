@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         try
         {
             var current = setup.Load();
-            var saved = setup.BackupPlan(backup);
+            var saved = setup.RestoreSelection(backup);
             BackupView("Restore settings?", $"Review “{backup.Reason}” from {backup.Created:G}. Your current settings will be backed up first. Original files must still be available.");
             int changes = 0;
             void Compare(string label, string before, string after)
@@ -105,7 +105,7 @@ public sealed partial class MainWindow
             }
             string Order(Plan p) => p.PackOrder.Length == 0 ? "Folder order" :
                 string.Join("\n", p.PackOrder.Select((c, i) => $"{i+1}. {c.File} ({(c.Enabled ? "on" : "off")})"));
-            string Server(Plan p) => $"{p.Mode} {p.Version}  ·  {p.Installed}";
+            string Server(Plan p) => p.Detached ? "Uninstalled" : $"{p.Mode} {p.Version}  ·  {p.Installed}";
             Compare("Sanctuary", Server(current), Server(saved));
             Compare("Installation folder", current.Folder, saved.Folder);
             Compare("Existing server", current.Existing, saved.Existing);

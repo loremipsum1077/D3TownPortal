@@ -9,7 +9,8 @@ public enum Operation
     Launcher, Setup, ServerUpgrade, WorkspaceCheck, ServerFiles, LocalInstance, PcClient,
     ConsoleData, CustomPacks, DataSelection, DataCoverage, GameFiles, DataIndex, Definitions,
     SanctuaryDoctor, SanctuarySetup, SanctuarySimulation, SanctuaryStart, SanctuaryStop,
-    SanctuaryData, WorkspaceCreation, WorkspaceSettings, Backup, Restore, SupportReport, PackImport, PackInstall, GameDiscovery, AppUpdate, PackCatalog, PackRemoval
+    SanctuaryData, WorkspaceCreation, WorkspaceSettings, Backup, Restore, SupportReport, PackImport, PackInstall, GameDiscovery, AppUpdate, PackCatalog, PackRemoval,
+    ServerMove, ServerLocate, ServerRepair, ServerUninstall
 }
 public enum Outcome { Started, Passed, Canceled, Failed, Missing, Blocked, Unconfigured, Skipped, Warning, Stopped }
 public enum Cause { None, AccessDenied, TimedOut, MissingFile, InvalidData, Storage, Unsupported, UnexpectedExit,

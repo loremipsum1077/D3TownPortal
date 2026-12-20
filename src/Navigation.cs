@@ -154,7 +154,7 @@ public sealed partial class MainWindow
         DefinitionDashboard(checks);
         body.Children.Add(GridOf("*,Auto", Text("Requirements", 17, Ivory, true),
             Text($"{checks.ReadyCount} of 2 ready", 14, ready ? Gold : Amber, true)));
-        StatusRow(checks.Server, () => Navigate(Section.Setup));
+        StatusRow(checks.Server, () => Navigate(Section.Setup), plan.Detached ? "Reinstall" : null);
         if (checks.Instance.State == RequirementState.Unconfigured)
             StatusRow(checks.Instance, () => Run(Operation.Restore, "Restoring the local instance…", async token =>
             {

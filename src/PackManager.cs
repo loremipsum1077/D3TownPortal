@@ -17,9 +17,12 @@ public sealed partial class MainWindow
         Heading("Optional data", install == null ? "Data Packs" : "Review installation",
             "Higher packs win shared records. Changes apply on the next server start.");
         if (install == null) body.Children.Add(PackTabs(false));
+        var updateHint = Stack(4);
+        if (install == null) body.Children.Add(updateHint);
         RepairHint();
         var rows = Stack(8);
         List<Layer> layers = [];
+        Dictionary<string, PackVersion> versions = [];
         Resolution? result = null;
         var summary = Text("", 14, Gold, true);
         var preview = Button("View sources", () =>
@@ -76,6 +79,7 @@ public sealed partial class MainWindow
                 }
                 var detail = pack.Error ?? $"{pack.File}  ·  {pack.Entries.Count} records";
                 if (install?.Added.Contains(pack.Name) == true) detail = $"Incoming  ·  {pack.Entries.Count} records";
+                if (versions.TryGetValue(pack.Name, out var version)) detail = $"v{version.Version}  ·  {detail}";
                 var item = Panel(GridOf("28,58,*,Auto", Text($"{i + 1}", 14, Muted), toggle,
                     new Border { Padding = new Thickness(0, 0, 8, 0), Child = Stack(3,
                         Text(pack.Name, 15, layer.Enabled ? Ivory : Muted, true),
@@ -87,6 +91,7 @@ public sealed partial class MainWindow
             try
             {
                 result = Catalog.Resolve(layers);
+                PackVersion.Check(draft, layers, versions);
                 var source = draft.Platform == "None" ? "No console" : draft.Platform;
                 summary.Text = $"{source}   /   {result.Enabled} of {layers.Count} packs enabled   /   {result.Winners.Count:N0} custom records";
                 if (result.Overrides > 0)
@@ -129,6 +134,23 @@ public sealed partial class MainWindow
             try
             {
                 layers = Catalog.Discover(draft);
+                versions = PackVersion.Read(draft, layers);
+                updateHint.Children.Clear();
+                if (install == null && versions.Count > 0)
+                {
+                    try
+                    {
+                        var catalog = new PackRepository(repositoryFolder);
+                        var updates = catalog.Packs.Count(p => catalog.Newer(p, versions));
+                        if (updates > 0)
+                            updateHint.Children.Add(Button(updates == 1 ? "Review 1 update" : $"Review {updates} updates",
+                                () => BrowsePacks(repositoryFolder)));
+                    }
+                    catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        updateHint.Children.Add(Text("Catalog unavailable. Reopen the folder to check for updates.", 14, Amber));
+                    }
+                }
                 Render();
             }
             catch (Exception ex)
@@ -145,6 +167,8 @@ public sealed partial class MainWindow
 
         if (install != null)
         {
+            if (install.Changes.Count > 0)
+                body.Children.Add(Text(string.Join("\n", install.Changes), 14, Gold));
             var info = $"{install.Added.Count} incoming  ·  {install.Replacements.Count} replaced by name";
             if (install.Omitted > 0) info += $"  ·  {install.Omitted} unavailable disabled packs omitted";
             body.Children.Add(Panel(Stack(6, GridOf("*,Auto", Text(info, 15, Gold, true), preview),
@@ -163,6 +187,7 @@ public sealed partial class MainWindow
             Field("Pack folder", draft.Packs, value =>
             {
                 if (value == draft.Packs) return;
+                updateHint.Children.Clear();
                 draft.Packs = value;
                 draft.PackOrder = value == plan.Packs ? plan.PackOrder : [];
                 filter = "";

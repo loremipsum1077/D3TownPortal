@@ -39,7 +39,7 @@ public sealed partial class MainWindow
         body.Children.Clear();
         message.Text = "";
         Heading("Local workspace", "Setup", "Review or repair your installation. Your optional data choices are kept.");
-        body.Children.Add(Panel(Stack(6, Text($"D3Sanctuary {plan.Version}", 16, Ivory, true), Text(plan.Installed, 14, Muted))));
+        body.Children.Add(InstallationCard());
         UpgradeOffer(child != null);
         if (child != null)
         {
@@ -51,6 +51,7 @@ public sealed partial class MainWindow
         {
             body.Children.Add(Text("To rebuild this installation, turn on Advanced mode. You can also use the included server.", 14, Muted));
         }
+        body.Children.Add(Text("Change installation", 16, Gold, true));
         Track(draft);
         var choices = Row(6);
         foreach (var mode in Enum.GetValues<Route>())
@@ -109,7 +110,7 @@ public sealed partial class MainWindow
     {
         Run(Operation.DataSelection, "Checking your selection…", token => Task.Run(() =>
         {
-            if (packs) draft.PackSummary();
+            if (packs) { draft.PackSummary(); PackVersion.Check(draft); }
             else if (consoleTab) draft.ConsoleSummary(token);
             else Sources.CheckPc(draft.Pc);
             token.ThrowIfCancellationRequested();

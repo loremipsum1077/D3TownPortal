@@ -2,6 +2,12 @@
 
 A Windows x64 desktop setup guide for D3Sanctuary. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. Gameplay is still in development.
 
+## What’s new in 0.1.4
+
+- **Setup** can move, locate, repair, uninstall or reinstall Sanctuary while keeping the workspace and backups.
+- **Data Packs** can review updates, install dependencies together and restore an earlier pack selection. [Try the offline update and rollback walkthrough](PACKS.md#try-an-update-and-rollback-offline).
+- New installations use one native `d3sanctuary.exe` for management and data. TownPortal still verifies the companion file for older installations that recorded one.
+
 ## First run
 
 1. Open **D3TownPortal.exe**. In a locally packaged checkout it lives in `dist\`. You can copy that one file to another folder. No terminal, Python, Git, compiler or separate .NET installation is needed to use Express.
@@ -23,14 +29,29 @@ The first-run guide saves each edit and remembers your step. In an existing work
 
 | Option | What happens |
 | --- | --- |
-| Express | Uses the included management build under `%LOCALAPPDATA%\D3TownPortal\Server`. |
+| Express | Installs the included native server under `%LOCALAPPDATA%\D3TownPortal\Server`. |
 | Custom | Installs the same build in a dedicated writable folder you choose. |
-| Existing | Runs a trusted `d3sanctuary.exe` in place. |
+| Existing | Runs a trusted `d3sanctuary.exe` with built-in data support in place. |
 | Developer (Advanced mode) | Builds the management target from a trusted local D3Sanctuary checkout with CMake and Visual Studio C++ tools. |
 
 Express and Custom compare SHA-256 hashes of the embedded and installed files. This checks copy integrity. It does not authenticate the publisher. TownPortal refuses to overwrite an unrelated executable. When repairing a changed copy of the same managed build, it first preserves the old file with a `.bak` suffix. For a managed installation use **Upgrade server** when offered. For an unrelated installation choose Existing or install into another folder.
 
 The current development executable has no Windows Authenticode signature. Update manifests have a separate publisher signature. No game data is bundled.
+
+## Manage or recover Sanctuary
+
+Open **Setup** in the workspace you want to change. Stop Sanctuary first. If the installation disappears, **Home** also offers recovery actions. Your workspace remains available, including its data sources, pack selection and backups.
+
+- **Move** creates a new `Sanctuary` subfolder in the destination you choose. Select a parent folder without an existing subfolder of that name. TownPortal copies the server, checks the saved hash and server health, then switches the workspace. A canceled or failed copy keeps the original selection.
+- **Locate** reconnects an installation moved outside TownPortal. Choose the folder with `d3sanctuary.exe` or the installation root containing the saved versioned build. The server must match the recorded hash before launch. The reconnected copy is treated as external. For a different trusted build use **Existing** instead.
+- **Repair** installs the bundled build in a fresh managed folder under TownPortal’s local storage. This can change the version. The old files remain available. To recover the exact previous build, use **Locate**. If Home also reports a missing instance, use **Restore** to initialize it.
+- **Uninstall** disconnects this workspace and keeps it on Home. Use **Reinstall** or **Locate** to reconnect. This does not uninstall TownPortal.
+
+**Move** and **Uninstall** remove the original `d3sanctuary.exe` only when TownPortal recorded creating it, verifies its hash and finds no other workspace that needs it. A neighboring `d3data.exe` is left alone unless the installation explicitly records and verifies that legacy file. Older installations without ownership records, shared copies, externally managed files and changed files stay in place. Other workspaces, including removed workspaces and their backups, can protect an installation. No containing folder, unrelated file, game installation, pack folder or instance data is removed. These actions do not move your instance or settings to the destination drive.
+
+If the data configuration is damaged, you can still repair or disconnect the server. The configuration file stays in place. Review **Data Sources** and **Data Packs**, then save the correct selections.
+
+TownPortal saves a settings snapshot before switching. When a backup points to a missing installation after a move, restoring it can reuse the current verified build with identical hashes. Settings backups contain references to installations and data. They cannot recover files lost outside TownPortal.
 
 ## Update TownPortal
 
@@ -97,9 +118,9 @@ Home checks up to 2,048 selected records automatically. Larger selections offer 
 
 ### Test a record in Sanctuary
 
-After saving, open **Diagnostics → Check data**. Leave the field empty to see totals, or enter a record key such as `behavior/patrol` or `sno.25/10`. The bundled management executable reads the selected record and reports its source type, size, definition status and row count when available. A missing winning file raises an error. Disable that provider to use the next source. An indexed ID alone supplies no bytes.
+After saving, open **Diagnostics → Check data**. Leave the field empty to see totals, or enter a record key such as `behavior/patrol` or `sno.25/10`. The same native server reads the selected record and reports its source type, size, definition status and row count when available. A missing winning file raises an error. Disable that provider to use the next source. An indexed ID alone supplies no bytes.
 
-Diagnostics tests the latest saved configuration. **Developer tools** shows the counts from the running process at startup. If you have an earlier managed build without the data service, choose **Upgrade server** on Home. The first run imports existing source choices.
+Diagnostics tests the latest saved configuration. **Developer tools** shows the counts from the running process at startup. For an older managed build, choose **Upgrade server** on Home when available. The first run imports existing source choices.
 
 ## Windows desktop
 
@@ -152,7 +173,7 @@ After the first setup, TownPortal opens **Home**. The sidebar stays available as
 | Home | **Recheck** verifies the installed server, local instance and selected sources. Both required checks can pass with no optional data. **Fix** opens the affected page. **Restore** runs instance setup again if the configuration is missing. |
 | Setup | Change or repair the installation without reselecting optional data. |
 | Data Sources | Save PC and console selections independently. Select a matching 2.7.7 `coretoc.dat` to enable record-level comparisons. |
-| Data Packs | Browse the [offline community catalog](PACKS.md#browse-community-packs) or drop JSON or ZIP files to [install packs](PACKS.md#install-a-pack), review conflicts, choose which pack wins and preview console overrides. |
+| Data Packs | Browse the [offline community catalog](PACKS.md#browse-community-packs), [update packs with dependencies and roll back](PACKS.md#try-an-update-and-rollback-offline) or drop JSON or ZIP files to [install packs](PACKS.md#install-a-pack), review conflicts, choose which pack wins and preview console overrides. |
 | Data Coverage | Compare enabled packs with your console index. Filter by category, review remaining IDs and inspect the winning provider for each replacement. |
 | Diagnostics | Run checks, view recent events, copy a status summary or preview a support report. |
 | Settings | Adjust interface size, contrast, motion, startup page and window size. Manage tray behavior, desktop shortcuts and local storage. |
@@ -183,12 +204,22 @@ This repository contains source code. Packaging requires PowerShell 7, Windows x
 .\Build.ps1 -Test
 ```
 
-The script builds the independent management target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
+The script builds the native `d3sanctuary` target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
 
-Each build produces a matched pair of files in `dist` and checks it with `--verify-release`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.1.3 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
+A local development build verifies `D3TownPortal.exe` and its signed `update.json` manifest and writes `SHA256SUMS` in `dist`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.1.5 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
 
 For public distribution use a dedicated RSA key of at least 3072 bits in PKCS#8 DER format outside the checkout. Provide its path via `-SigningKey` and a stable HTTPS directory ending in a slash via `-UpdateFeed`. Use direct HTTPS files or a public GitHub Releases download URL. Redirects are restricted to GitHub release hosts. Publish the executable first and the matching manifest last. Keep the same signing key for future versions. Distribute the initial trusted build separately when switching from development to public keys.
 
-The C# checks exercise synthetic source fixtures, collision protection, repair, resume, pack resolution, management commands and the Avalonia controls in a headless window. Run the compiled checks with `--pc` to inspect a locally detected PC client or `--developer` to exercise a real CMake build from the sibling checkout.
+The C# suite uses scratch workspaces and synthetic sources to exercise installation recovery, pack dependencies, rollback, upgrades, backup imports, management commands and headless Avalonia controls. After a test build, run additional checks from the repository root.
+
+```powershell
+$checks = ".\tests\bin\Release\net10.0\win-x64\Checks.exe"
+& $checks --installations  # Installation checks only
+& $checks --developer      # Full suite plus a CMake build from the sibling checkout
+& $checks --desktop-smoke  # Requires an interactive Windows desktop
+python -B -m unittest discover  # Optional Python prototype tests
+```
+
+The optional `--pc` check inspects a locally detected client. The default checks require no game files.
 
 The original Python prototype is retained for comparison and optional full-host diagnostics. Its independent **Test console server** action requires the sibling's `tools/local_server_smoke.py` and full host. The last PS4 checks failed during initialization. The packaged desktop application has no Python dependency.

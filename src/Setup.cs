@@ -23,6 +23,10 @@ public sealed class Plan : DataConfig
     // Only legacy installations pin a separate provider executable.
     public string ToolDigest { get; set; } = "";
     public string Installed { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OwnsFiles { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Detached { get; set; }
     public bool Complete { get; set; }
     public bool QuickReview { get; set; }
     public bool Advanced { get; set; }
@@ -179,7 +183,7 @@ public sealed partial class Setup(string home)
         var digest = Convert.ToHexString(SHA256.HashData(payload));
         if (File.Exists(target) && Hash(target) != digest)
         {
-            if (target != p.Installed || p.Digest != digest)
+            if (p.Detached || target != p.Installed || p.Digest != digest)
                 throw new InvalidDataException("Another server is in this folder. Select Existing or choose an empty folder in Custom.");
             return "Repair needed. The previous executable will be kept as a backup.";
         }
@@ -200,7 +204,7 @@ public sealed partial class Setup(string home)
             using (var file = File.Open(temp, FileMode.CreateNew, FileAccess.Write)) payload.CopyTo(file);
             if (Hash(temp) != digest) throw new InvalidDataException("File verification failed. Retry setup.");
             token.ThrowIfCancellationRequested();
-            if (File.Exists(target) && Target(p) == p.Installed && p.Digest == digest)
+            if (!p.Detached && File.Exists(target) && Target(p) == p.Installed && p.Digest == digest)
                 File.Replace(temp, target, target + "." + Guid.NewGuid().ToString("N") + ".bak");
             else File.Move(temp, target);
         }
@@ -223,6 +227,8 @@ public sealed partial class Setup(string home)
             Snapshot(Load(), "Before server setup");
         }
         var exe = Target(p);
+        var owned = p.Mode is Route.Express or Route.Custom &&
+            (!File.Exists(exe) || (p.OwnsFiles && !p.Detached && exe == p.Installed));
         if (p.Mode == Route.Developer)
         {
             var folder = Path.GetDirectoryName(Path.GetDirectoryName(exe))!;
@@ -252,9 +258,12 @@ public sealed partial class Setup(string home)
         progress.Report("Running an offline check");
         await Command(exe, "simulate", token);
         p.Installed = exe;
+        p.OwnsFiles = owned;
+        p.Detached = false;
         p.ToolDigest = "";
         p.Digest = hash;
         p.Version = doctor.Version;
+        PackVersion.Check(p);
         p.BundleRevision = p.Mode is Route.Express or Route.Custom && Bundle is { } bundle &&
             bundle.Server == hash ? bundle.Revision : 0;
         p.Complete = true;
@@ -264,6 +273,7 @@ public sealed partial class Setup(string home)
 
     public void CheckExecutable(Plan p)
     {
+        if (p.Detached) throw new InvalidDataException("Sanctuary is uninstalled from this workspace. Reinstall or locate a copy in Setup.");
         if (p.ToolDigest != "" && (!File.Exists(Tool(p.Installed)) || Hash(Tool(p.Installed)) != p.ToolDigest))
             throw new InvalidDataException("Sanctuary data tool missing or changed. Repair the installation.");
         if (!File.Exists(p.Installed) || Hash(p.Installed) != p.Digest)

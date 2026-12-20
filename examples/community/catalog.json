@@ -29,22 +29,30 @@
       "title": "Ember Watch",
       "category": "Encounters",
       "author": "TownPortal Samples",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "summary": "A pair of sentries with a short patrol route.",
       "description": "Inspect the encounter, monster and behavior records together. The custom sentry uses the ember-loop patrol.",
-      "file": "ember-watch.json",
-      "sha256": "840770cfae0b41c050feed4a4115e14d95c10cf9a9a17cda1f54538db59517f9"
+      "file": "ember-watch-v2.json",
+      "sha256": "af78a61f0b4cab61b57dd6f530cce65568043aef15bbf1eb034e33993a89eefc",
+      "requires": [
+        {
+          "id": "quiet-trails",
+          "minimum": "1.1.0"
+        }
+      ],
+      "changes": "Sentries pause longer on patrol. Requires Quiet Trails 1.1.0."
     },
     {
       "id": "quiet-trails",
       "title": "Quiet Trails",
       "category": "Balance",
       "author": "TownPortal Samples",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "summary": "A slower encounter pace for woodland paths.",
       "description": "Compare normal and dusk pacing values in the source viewer. Disable this pack to return to the underlying data.",
-      "file": "quiet-trails.json",
-      "sha256": "b04d9966538640150dec9c5acbe9ca665f58020f7257f0a205a9aee1c69b69bf"
+      "file": "quiet-trails-v2.json",
+      "sha256": "3816f4a16b1cade2d8e8c2cd1d2d860911dc2f7e6cbf633f09e2cf1210e5e9dc",
+      "changes": "Longer intervals at dusk."
     },
     {
       "id": "glass-marsh",
@@ -52,10 +60,12 @@
       "category": "World",
       "author": "TownPortal Samples",
       "version": "1.0.0",
-      "summary": "Two weather presets and a marsh landmark.",
+      "summary": "Example for testing a future Sanctuary version requirement.",
       "description": "Inspect the custom weather and landmark categories. No console installation is needed to read these sample records.",
       "file": "glass-marsh.json",
-      "sha256": "6d411326003963442e17e1ad33f790d73fa1a1dda356d5104c780b26b0c79306"
+      "sha256": "6d411326003963442e17e1ad33f790d73fa1a1dda356d5104c780b26b0c79306",
+      "minServer": "0.2.0"
     }
-  ]
+  ],
+  "catalogId": "townportal-samples"
 }

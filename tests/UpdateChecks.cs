@@ -24,7 +24,9 @@ static class UpdateChecks
                 return File.Exists(exe + ".fail") ? 1 : 0;
             case [var result, var id] when result is "--updated" or "--update-failed":
                 UpdateInstaller.ReportOpened(id);
-                File.WriteAllText(exe + ".result", result);
+                // The parent polls for the receipt. Publish only after closing the writer.
+                File.WriteAllText(exe + ".result.tmp", result);
+                File.Move(exe + ".result.tmp", exe + ".result");
                 return 0;
             default: return 1;
         }
@@ -92,7 +94,7 @@ static class UpdateChecks
             }
             finally
             {
-                foreach (var path in new[] { target, helper, target + ".fail", target + ".result", target + ".key",
+                foreach (var path in new[] { target, helper, target + ".fail", target + ".result.tmp", target + ".result", target + ".key",
                     UpdateInstaller.Stage(target, id), UpdateInstaller.Backup(target, id) })
                 {
                     for (int i = 0; i < 50; i++)

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "pack": "quiet-trails",
+  "datasets": {
+    "balance": {
+      "trail-day": {
+        "value": {
+          "interval": 10
+        }
+      },
+      "trail-dusk": {
+        "value": {
+          "interval": 22
+        }
+      }
+    }
+  }
+}

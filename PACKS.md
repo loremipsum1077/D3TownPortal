@@ -13,7 +13,28 @@ After setup, open **Data Packs → Browse Packs**. Five original examples ship i
 3. Repeat with **Moonlit Cache**. The preview shows both providers of `loot/grove-cache`. Choose a winner or cancel to keep Amber Cache unchanged.
 4. **My Packs** controls enabled status and priority. **Details → Remove from workspace…** removes all copies with the selected ID after confirmation. Remaining packs are copied into private storage. **Backups** can restore the previous folder and order.
 
-The browser matches installed packs by exact ID, including packs added manually. The displayed version belongs to the catalog. A matching ID alone cannot identify the version of a local copy. Review replacements before installing.
+### Try an update and rollback offline
+
+1. In **Browse Packs**, choose **Earlier samples**. Open **Ember Watch → Details → Review installation**. Confirm **Install now** to install Ember Watch and its required Quiet Trails pack at v1.0.0.
+2. Return to **Data Packs** and choose **Review 2 updates**. Use **Details → Review update** on Ember Watch to include the required Quiet Trails upgrade automatically. Or choose **Update all** to review the batch. Both routes preview v1.1.0 before you commit.
+3. In **My Packs**, try disabling Quiet Trails while Ember Watch is enabled. Save is blocked until both are enabled or Ember Watch is disabled. Remove dependents before removing their requirements.
+4. Choose **Roll back packs → Review packs → Restore packs**. This restores a complete earlier selection, including priority and enabled states. It keeps your current server, console and PC selections. Rollback uses available workspace backups and their referenced folders, so keep those folders. An external folder can change after a backup.
+5. Open **Glass Marsh** on Sanctuary 0.1.0 to see a compatibility block. This sample requires Sanctuary 0.2.0 or newer.
+
+TownPortal tracks verified catalog versions and their record and resource fingerprints in `versions.townportal` beside managed packs. Keep this file with its folder. Older installations and manually added packs have unknown versions until you explicitly replace them from a trusted catalog. A matching ID alone never qualifies for bulk updates. Local catalogs are matched by catalog ID or, when omitted, by folder. IDs identify a source but do not authenticate its author.
+
+Updates preserve existing priority and enabled states unless an enabled pack requires a disabled dependency. The preview lists any dependencies that will be enabled. New packages appear above existing packs. Review the full selection before saving. An incompatible requirement, missing dependency, cycle, failed integrity check or unresolved local copy stops the transaction. Update all covers the selected catalog, independent of search filters. One transaction accepts up to 64 incoming packages including dependencies.
+
+### Recover a pack selection
+
+| What you see | What to do |
+| --- | --- |
+| Local version unknown or Different catalog | Review the individual replacement. Update all only selects newer versions from the same catalog. |
+| A required pack cannot be disabled or removed | Disable its dependents first. Remove the dependents before removing the requirement. |
+| A version file or managed record changed | Cancel the preview and reopen the catalog. For an installed selection, restore an intact backup or select a different folder. |
+| An earlier folder is unavailable | Reconnect the original drive or import a portable backup that includes pack files. A settings snapshot alone cannot recreate missing files. |
+
+Use **Backups** to export a ZIP with custom packs before deleting an old folder. The export includes disabled packs, declared resources and catalog version information. Import creates a backup for review. **Roll back packs** changes only the pack selection, while a full workspace restore also applies the saved workspace settings.
 
 ## Test a local repository
 
@@ -29,6 +50,19 @@ The [example index](examples/community/catalog.json) is the schema 1 template. U
 | `version` | Three numeric parts, for example `1.0.0`. |
 | `file` | A single JSON or ZIP filename beside the index. Each file contains exactly one pack. |
 | `sha256` | SHA-256 of the exact file bytes. Recalculate after any edit, including line ending changes. |
+
+Give the index a stable `catalogId` when moving it between folders. Use unique IDs and three-part numeric versions. An entry can declare optional `minServer` and `maxServer` bounds (inclusive), a short `changes` note and a `requires` array. This example shows optional fields for an entry.
+
+```json
+{
+  "minServer": "0.1.0",
+  "maxServer": "0.2.0",
+  "changes": "Use updated trail pacing.",
+  "requires": [{"id": "quiet-trails", "minimum": "1.1.0"}]
+}
+```
+
+A catalog has one current package per ID. Dependencies refer to that catalog and can themselves declare requirements. **Check catalog** validates the graph and packages independently of the server installed in the current workspace. Compatibility is checked when choosing a pack.
 
 Use PowerShell to calculate a package digest from the catalog folder.
 

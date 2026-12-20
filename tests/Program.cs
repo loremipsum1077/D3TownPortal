@@ -73,6 +73,8 @@ try
         DesktopSmoke.Run(PathOf("native desktop"));
         return;
     }
+    InstallationChecks.Run(PathOf("installation tests"), Expect, Fails);
+    if (args is ["--installations"]) return;
     UpdateChecks.Run(PathOf("updates"), Expect);
     if (args is ["--updates"]) return;
     if (OperatingSystem.IsWindows())
@@ -1381,11 +1383,16 @@ try
     Task.Run(() => community.Prepare(new Plan(), events, token)).GetAwaiter().GetResult();
     var samples = new PackRepository();
     var disk = new PackRepository(Path.GetFullPath("examples/community"));
-    Expect(samples.Packs.Count == 5 && samples.Packs.SequenceEqual(disk.Packs), "embedded and local catalog agree");
+    Expect(samples.Packs.Count == 5 && samples.Packs.Select(p => p.Sha256).SequenceEqual(disk.Packs.Select(p => p.Sha256)), "embedded and local catalog agree");
     foreach (var listing in samples.Packs)
     {
+        if (listing.MinServer != null)
+        {
+            Fails(() => samples.Prepare(community, community.Load(), listing, token), "reject future Sanctuary requirement");
+            continue;
+        }
         using var prepared = samples.Prepare(community, community.Load(), listing, token);
-        Expect(Catalog.Resolve(prepared.Draft).Layers.Single().Pack.Name == listing.Id, "preview sample " + listing.Id);
+        Expect(Catalog.Resolve(prepared.Draft).Layers.First().Pack.Name == listing.Id, "preview sample " + listing.Id);
     }
     var repoFolder = Directory.CreateDirectory(PathOf("test catalog")).FullName;
     var repoIndex = Path.Combine(repoFolder, "catalog.json");
@@ -1460,6 +1467,165 @@ try
     window.Close();
     community.Restore(community.Backups().OrderByDescending(b => b.Created).First());
     Expect(Catalog.Resolve(community.Load()).Layers.Single().Pack.Name == "amber-cache", "restore catalog removal from backup");
+    var emptyBackup = new Setup(PathOf("empty portable selection"));
+    Task.Run(() => emptyBackup.Prepare(new Plan(), events, token)).GetAwaiter().GetResult();
+    emptyBackup.Backup("Empty selection");
+    var emptyZip = PathOf("empty.zip");
+    emptyBackup.ExportBackup(emptyBackup.Backups().Single(), emptyZip, true, token);
+    emptyBackup.ImportBackup(emptyZip, token);
+    Expect(emptyBackup.BackupCount == 2 && emptyBackup.Backups().All(b => !b.HasPacks),
+        "empty selection survives portable backup with packs requested");
+
+    var earlier = new PackRepository(starter: true);
+    var oldEmber = earlier.Packs.Single(p => p.Id == "ember-watch");
+    var ember = samples.Packs.Single(p => p.Id == "ember-watch");
+    var quiet = samples.Packs.Single(p => p.Id == "quiet-trails");
+    var initial = community.Load();
+    var versionTest = new Setup(PathOf("pack version tests"));
+    versionTest.Save(initial);
+    using (var oldPair = earlier.Prepare(versionTest, initial, oldEmber, token))
+    {
+        Expect(oldPair.Added.SetEquals(["ember-watch", "quiet-trails"]), "automatic dependency installation");
+        oldPair.Commit(versionTest, token);
+    }
+    var starting = versionTest.Load();
+    var localDependency = Directory.CreateDirectory(PathOf("manual dependency")).FullName;
+    File.Copy(Path.Combine("examples/community", quiet.File), Path.Combine(localDependency, "quiet.json"));
+    Fails(() => samples.Prepare(versionTest, new Plan { Packs = localDependency }, ember, token),
+        "manual pack is never silently replaced by a dependency");
+    var transitive = samples.Packs[0] with { Requires = [new PackNeed(ember.Id, "1.0.0")] };
+    WriteIndex(transitive, ember, quiet);
+    var nestedCatalog = new PackRepository(repoFolder);
+    Expect(nestedCatalog.Source == new PackRepository(repoFolder + Path.DirectorySeparatorChar).Source,
+        "catalog folder identity survives a trailing separator");
+    var dependencyTree = nestedCatalog.Resolve([nestedCatalog.Packs[0]], [], [], starting.Version);
+    Expect(dependencyTree.Packages.Count == 3 && dependencyTree.Enable.Count == 3, "resolve transitive requirements");
+    var limited = quiet with { MaxServer = "0.0.1" };
+    WriteIndex(ember, limited);
+    var futureCatalog = new PackRepository(repoFolder);
+    Fails(() => futureCatalog.Resolve([futureCatalog.Packs[0]], [], [], "0.1.0"), "incompatible dependency blocks parent");
+    versionTest.Backup("Before portable pack test");
+    var packZip = PathOf("versions.zip");
+    versionTest.ExportBackup(versionTest.Backups()[0], packZip, true, token);
+    versionTest.ImportBackup(packZip, token);
+    var portablePlan = versionTest.Backups().Select(versionTest.BackupPlan).First(x => x.Packs != starting.Packs && x.Packs != initial.Packs);
+    Expect(Setup.PackList(portablePlan) == Setup.PackList(starting), "portable backup retains versions and requirements");
+    var originalOrder = Catalog.Discover(starting).Select(l => l.Pack.Name).ToArray();
+    var originalVersions = PackVersion.Read(starting, Catalog.Discover(starting));
+    Expect(originalVersions.Count == 3 && samples.Packs.Count(p => samples.Newer(p, originalVersions)) == 2,
+        "preserve prior receipts and detect both updates");
+    Fails(() => PackInstall.Without(versionTest, starting, "quiet-trails", token), "block removing a required pack");
+    var disabledSelection = starting.Copy();
+    disabledSelection.PackOrder = starting.PackOrder.Select(c => c.File.Contains("quiet-trails") ? c with { Enabled = false } : c).ToArray();
+    Fails(() => PackVersion.Check(disabledSelection), "block disabling an active dependency");
+    using (var staged = samples.Prepare(versionTest, starting, ember, token))
+    {
+        var updated = Catalog.Discover(staged.Draft);
+        Expect(staged.Added.Count == 2 && updated.Select(l => l.Pack.Name).SequenceEqual(originalOrder) &&
+            PackVersion.Read(staged.Draft, updated)["quiet-trails"].Version == "1.1.0", "single update upgrades dependency and preserves priority");
+        var packPath = Path.Combine(staged.Draft.Packs, updated[0].Pack.File);
+        File.WriteAllText(packPath, File.ReadAllText(packPath).Replace("ember-loop", "other-loop"));
+        Fails(() => staged.Commit(versionTest, token), "reject modified versioned records");
+    }
+    foreach (var removeFile in new[] { true, false })
+    {
+        using var editedPreview = samples.Prepare(versionTest, starting, ember, token);
+        var metadata = Path.Combine(editedPreview.Draft.Packs, PackVersion.FileName);
+        if (removeFile) File.Delete(metadata);
+        else File.WriteAllText(metadata, "[]");
+        Fails(() => editedPreview.Commit(versionTest, token), "reject missing or changed version file during preview");
+    }
+    Expect(versionTest.Load().Packs == starting.Packs, "failed update leaves selection unchanged");
+    disabledSelection.PackOrder = starting.PackOrder.Select(c => c with { Enabled = false }).ToArray();
+    using (var staged = samples.PrepareBatch(versionTest, disabledSelection, [quiet, ember], token))
+        Expect(Catalog.Discover(staged.Draft).All(l => !l.Enabled), "bulk update retains disabled states");
+    WriteIndex(ember);
+    Fails(() => new PackRepository(repoFolder).ValidateAll(token), "detect missing catalog dependency");
+    WriteIndex(ember, quiet with { Requires = [new PackNeed(ember.Id, "1.0.0")] });
+    Fails(() => new PackRepository(repoFolder).ValidateAll(token), "detect dependency cycle");
+    WriteIndex(ember, quiet with { Version = "1.0.0" });
+    Fails(() => new PackRepository(repoFolder).ValidateAll(token), "detect insufficient catalog version");
+    using (var staged = samples.PrepareBatch(versionTest, starting, [quiet, ember], token))
+        staged.Commit(versionTest, token);
+    var packBackup = versionTest.Backups()[0];
+    Fails(() => versionTest.RollbackPacks(packBackup, "outdated preview", token),
+        "reject a stale rollback preview");
+    var updatedPlan = versionTest.Load();
+    updatedPlan.Pc = "keep-current-path";
+    versionTest.Save(updatedPlan, saveData: false);
+    versionTest.RollbackPacks(packBackup, Setup.PackList(versionTest.PreviousPacks(packBackup)), token);
+    Expect(versionTest.Load().Pc == updatedPlan.Pc && versionTest.Load().Packs == starting.Packs,
+        "pack rollback leaves unrelated workspace settings alone");
+
+    window = new MainWindow(community);
+    window.Show();
+    Click("Data Packs");
+    Click("Browse Packs");
+    Click("Earlier samples");
+    Wait(() => HasText("Earlier samples") && HasText("2 of 2 packs"), "earlier sample catalog");
+    Click("Details");
+    Click("Review installation");
+    Wait(() => Find("Install now") != null && HasText("2 incoming  ·  0 replaced by name"), "preview automatic dependency");
+    Click("Install now");
+    Wait(() => Find("View report") != null, "installed earlier samples");
+    Click("Data Packs");
+    Click("Review 2 updates");
+    Wait(() => Find("Update all") != null, "offer catalog updates");
+    Capture("pack-updates");
+    PackSearch().Text = "ember-watch";
+    Wait(() => HasText("1 of 5 packs"), "find updatable pack");
+    Click("Details");
+    Capture("pack-update-detail");
+    Click("Review update");
+    Wait(() => Find("Install now") != null && HasText("2 incoming  ·  2 replaced by name"), "preview dependency upgrade");
+    Click("Cancel");
+    Click("Discard changes");
+    Click("Browse Packs");
+    Click("Update all");
+    Click("Install now");
+    Wait(() => Find("View report") != null && Setup.PackList(community.Load()).Contains("ember-watch v1.1.0"),
+        "update all commits together");
+    Click("Data Packs");
+    Click("Roll back packs");
+    Click("Review packs");
+    Capture("pack-rollback");
+    Click("Restore packs");
+    Wait(() => Find("Review 2 updates") != null && Setup.PackList(community.Load()).Contains("ember-watch v1.0.0"),
+        "restore prior pack versions");
+    window.Close();
+
+    var lifecycle = new Setup(PathOf("installation ui"));
+    Task.Run(() => lifecycle.Prepare(new Plan(), events, token)).GetAwaiter().GetResult();
+    window = new MainWindow(lifecycle);
+    window.Show();
+    Click("Setup");
+    Capture("installation-management");
+    Click("Move…");
+    Wait(() => Find("Confirm move") != null, "review move destination");
+    var moveParent = Directory.CreateDirectory(PathOf("new location")).FullName;
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = moveParent;
+    Click("Confirm move");
+    Wait(() => HasText("2 of 2 ready") && lifecycle.Load().Installed.StartsWith(moveParent), "move from setup");
+    var relocated = PathOf("offline folder");
+    Directory.Move(lifecycle.Load().Folder, relocated);
+    Click("Recheck");
+    Wait(() => HasText("Recover your installation"), "home detects missing folder");
+    Capture("installation-recovery");
+    Click("Locate…");
+    window.GetVisualDescendants().OfType<TextBox>().Single().Text = relocated;
+    Click("Verify & reconnect");
+    Wait(() => HasText("2 of 2 ready") && lifecycle.Load().Mode == Route.Existing, "locate from home");
+    Click("Setup");
+    Click("Uninstall…");
+    Click("Cancel");
+    Expect(!lifecycle.Load().Detached, "cancel uninstall");
+    Click("Uninstall…");
+    Click("Confirm uninstall");
+    Wait(() => HasText("Your workspace is saved") && lifecycle.Load().Detached, "uninstall keeps home accessible");
+    Click("Reinstall…");
+    Click("Confirm reinstall");
+    Wait(() => HasText("2 of 2 ready") && !lifecycle.Load().Detached, "reinstall from home");
+    window.Close();
 }
 finally { temp.Delete(true); }
 

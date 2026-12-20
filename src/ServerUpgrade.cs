@@ -49,7 +49,7 @@ public sealed partial class Setup
 
     public ServerBundle? AvailableUpgrade(Plan p)
     {
-        if (!p.Complete || p.Mode is not (Route.Express or Route.Custom) ||
+        if (!p.Complete || p.Detached || p.Mode is not (Route.Express or Route.Custom) ||
             !Path.IsPathFullyQualified(p.Installed) ||
             !string.Equals(ManagedTarget(p), p.Installed, StringComparison.OrdinalIgnoreCase))
             return null;
@@ -91,6 +91,7 @@ public sealed partial class Setup
         var folder = BuildFolder(ManagedFolder(previous), bundle.Server, "");
         var candidate = previous.Copy();
         candidate.Installed = Path.Combine(folder, "d3sanctuary.exe");
+        candidate.OwnsFiles = !Directory.Exists(folder);
         candidate.Digest = bundle.Server;
         candidate.ToolDigest = "";
         candidate.Version = bundle.Version;
@@ -101,6 +102,7 @@ public sealed partial class Setup
             progress.Report("Backing up workspace settings…");
             ApplySources(previous, DataConfig.Read(Instance));
             ApplySources(candidate, previous);
+            PackVersion.Check(candidate);
             Snapshot(previous, "Before server upgrade");
             if (!Directory.Exists(folder))
             {
