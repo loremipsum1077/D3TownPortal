@@ -241,7 +241,7 @@ The original Python prototype is retained for comparison and optional full-host 
 
 ## License
 
-D3TownPortal is under the [MIT license](LICENSE). What a released `D3TownPortal.exe` carries of others' work, including the bundled D3Sanctuary server (GPL-2.0), is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+D3TownPortal is under the [MIT license](LICENSE). What a released `D3TownPortal.exe` carries of others' work, including the bundled D3Sanctuary server (GPL-3.0-or-later), is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 The license covers only the code written in this repository. It grants nothing for Diablo III, its data or its assets, which stay the property of their owners.
 
