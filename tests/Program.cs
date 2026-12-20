@@ -1550,14 +1550,10 @@ try
     Fails(() => futureCatalog.Resolve([futureCatalog.Packs[0]], [], [], "0.1.0"), "incompatible dependency blocks parent");
     versionTest.Backup("Before portable pack test");
     var packZip = PathOf("versions.zip");
-    versionTest.ExportBackup(versionTest.Backups()[0], packZip, true, token);
+    // Snapshots made within one clock tick share a write time, so find this one by name, not position.
+    versionTest.ExportBackup(versionTest.Backups().Single(b => b.Reason == "Before portable pack test"), packZip, true, token);
     versionTest.ImportBackup(packZip, token);
     var portablePlan = versionTest.Backups().Select(versionTest.BackupPlan).First(x => x.Packs != starting.Packs && x.Packs != initial.Packs);
-    if (Setup.PackList(portablePlan) != Setup.PackList(starting))
-    {
-        Console.WriteLine("DIAG portable=" + Setup.PackList(portablePlan).Replace("\n", " | ") + " starting=" + Setup.PackList(starting).Replace("\n", " | "));
-        foreach (var b in versionTest.Backups()) Console.WriteLine($"DIAG backup {b.Created:O} {b.Reason} packsDiffer={versionTest.BackupPlan(b).Packs != starting.Packs}/{versionTest.BackupPlan(b).Packs != initial.Packs}");
-    }
     Expect(Setup.PackList(portablePlan) == Setup.PackList(starting), "portable backup retains versions and requirements");
     var originalOrder = Catalog.Discover(starting).Select(l => l.Pack.Name).ToArray();
     var originalVersions = PackVersion.Read(starting, Catalog.Discover(starting));

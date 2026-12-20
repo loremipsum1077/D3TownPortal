@@ -4,11 +4,11 @@ The source code in this repository is under the [MIT license](LICENSE). A releas
 
 | Component | License | Source |
 | --- | --- | --- |
-| D3Sanctuary server (`d3sanctuary.exe`, embedded and installed as a separate program) | [GPL-2.0](https://github.com/loremipsum1077/D3Sanctuary/blob/main/LICENSE) | [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary). The release notes name the commit it was built from. |
+| D3Sanctuary server (`d3sanctuary.exe`, embedded and installed as a separate program) | [GPL-3.0-or-later](https://github.com/loremipsum1077/D3Sanctuary/blob/main/LICENSE) | [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary). The release notes name the commit it was built from. |
 | Avalonia (`Avalonia.Desktop`, `Avalonia.Themes.Fluent`) and its dependencies | MIT | [AvaloniaUI/Avalonia](https://github.com/AvaloniaUI/Avalonia) |
 | SkiaSharp and HarfBuzzSharp, used by Avalonia | MIT | [mono/SkiaSharp](https://github.com/mono/SkiaSharp) |
 | .NET runtime | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
 
-The D3Sanctuary server is embedded as its own executable and runs as a separate process. TownPortal talks to it only through its command line and output. Anyone who passes on a released `D3TownPortal.exe` passes on that server too, and must offer its source under GPL-2.0, for example by linking the D3Sanctuary commit it was built from.
+The D3Sanctuary server is embedded as its own executable and runs as a separate process. TownPortal talks to it only through its command line and output. Anyone who passes on a released `D3TownPortal.exe` passes on that server too, and must offer its source under GPL-3.0-or-later, for example by linking the D3Sanctuary commit it was built from.
 
 No Diablo III files, data, assets or keys are included.
