@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <SanctuaryRoot Condition="'$(SanctuaryRoot)' == ''">../../D3Sanctuary</SanctuaryRoot>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>D3TownPortal</AssemblyName>
     <ApplicationIcon>Assets/Portal.ico</ApplicationIcon>
@@ -20,9 +19,7 @@
     <EmbeddedResource Include="../examples/community/*.json" LogicalName="Community.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Checks" />
     <EmbeddedResource Include="../build/update-channel.json" Condition="Exists('../build/update-channel.json')" LogicalName="UpdateChannel" />
-    <ProjectReference Include="$(SanctuaryRoot)/src/ServerData/ServerData.csproj" />
     <EmbeddedResource Include="../build/standalone/bundle.json" Condition="Exists('../build/standalone/bundle.json')" LogicalName="SanctuaryBundle" />
-    <EmbeddedResource Include="../build/standalone/Release/d3data.exe" Condition="Exists('../build/standalone/Release/d3data.exe')" LogicalName="DataTool" />
     <AvaloniaResource Include="Assets/Portal.png" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />

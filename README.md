@@ -1,12 +1,12 @@
 # D3TownPortal
 
-A Windows x64 desktop setup guide for D3Sanctuary. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with its data service. It can set up and test a private instance offline. Gameplay is still in development.
+A Windows x64 desktop setup guide for D3Sanctuary. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. Gameplay is still in development.
 
 ## First run
 
 1. Open **D3TownPortal.exe**. In a locally packaged checkout it lives in `dist\`. You can copy that one file to another folder. No terminal, Python, Git, compiler or separate .NET installation is needed to use Express.
 2. Choose **Review Express setup**. Check the proposed location. Use **Edit** to add optional data or **Fix** to correct a problem.
-3. Choose **Finish setup**. TownPortal verifies both installed executables, runs the management setup and health checks, then tests a 120-tick offline simulation. **Setup complete** means the local workspace is configured. It does not indicate a playable game.
+3. Choose **Finish setup**. TownPortal verifies the installed executable, runs the management setup and health checks, then tests a 120-tick offline simulation. **Setup complete** means the local workspace is configured. It does not indicate a playable game.
 
 Choose **Step by step** for a guided walkthrough. Closing the guide saves your current page and choices on this computer. Reopening it returns to that point. If you cancel during installation, retry from Review. Setup rechecks completed work and reuses an identical installed executable.
 
@@ -25,7 +25,7 @@ The first-run guide saves each edit and remembers your step. In an existing work
 | --- | --- |
 | Express | Uses the included management build under `%LOCALAPPDATA%\D3TownPortal\Server`. |
 | Custom | Installs the same build in a dedicated writable folder you choose. |
-| Existing | Runs trusted copies of `d3sanctuary.exe` and its sibling `d3data.exe` in place. |
+| Existing | Runs a trusted `d3sanctuary.exe` in place. |
 | Developer (Advanced mode) | Builds the management target from a trusted local D3Sanctuary checkout with CMake and Visual Studio C++ tools. |
 
 Express and Custom compare SHA-256 hashes of the embedded and installed files. This checks copy integrity. It does not authenticate the publisher. TownPortal refuses to overwrite an unrelated executable. When repairing a changed copy of the same managed build, it first preserves the old file with a `.bak` suffix. For a managed installation use **Upgrade server** when offered. For an unrelated installation choose Existing or install into another folder.
@@ -42,11 +42,11 @@ Profiles, packs, settings and the installed Sanctuary server stay in place. Use 
 
 ## Upgrade Sanctuary
 
-When a newer TownPortal package includes a newer Sanctuary server or data tool, **Home** and **Setup** offer **Upgrade server** for managed Express and Custom installations. Stop the instance first, then click once. Existing and Developer installations stay under your control. No release feed or separate download is needed.
+When a newer TownPortal package includes a newer Sanctuary server, **Home** and **Setup** offer **Upgrade server** for managed Express and Custom installations. Stop the instance first, then click once. Existing and Developer installations stay under your control. No release feed or separate download is needed.
 
-TownPortal compares the Sanctuary version first, then the package revision for development builds with the same version. Identical server and data tool hashes suppress the offer. Earlier installations without revision metadata show **Different bundled build available** for a changed pair at the same version because their exact age is unknown.
+TownPortal compares the Sanctuary version first, then the package revision for development builds with the same version. Identical server hashes suppress the offer. Earlier installations without revision metadata show **Different bundled build available** for a changed build at the same version because their exact age is unknown.
 
-TownPortal backs up the open workspace and stages the server and data tool together under `TownPortal-builds` in the installation folder. It checks both hashes, the reported version, instance health, the offline simulation and whether the new data tool can open your saved selection. Only then does it switch the workspace to the verified pair. A failed or canceled check leaves the previous selection in place. Fix any reported folder or pack issue and retry.
+TownPortal backs up the open workspace and stages the server under `TownPortal-builds` in the installation folder. It checks the server hash, the reported version, instance health, the offline simulation and whether the new server can open your saved selection. Only then does it switch the workspace to the verified build. A failed or canceled check leaves the previous selection in place. Fix any reported folder or pack issue and retry.
 
 The old files are retained for rollback. To undo a successful upgrade, open **Backups** and restore **Before server upgrade**. Other workspaces continue using their selected builds. Upgrading another workspace that shares the same installation reuses the verified files. Keep the build folders used by your workspaces and backups.
 
@@ -79,9 +79,9 @@ Gameplay records such as `Monster/10.mon`, `Worlds/102100.wrl` and `GameBalance/
 
 **Home → Browse game files** shows the current files. An optional matching `coretoc.dat` enables comparisons against the complete list of indexed IDs. Missing means no matching loose file or enabled pack was found. Without an index, importing still works and coverage stays unknown. A project checkout with only source, symbols or archives does not supply loose records. Keep your configuration and runtime files private.
 
-**Finish setup**, **Save source** and **Save packs** write the instance’s `data-sources.json`. TownPortal uses the shared Sanctuary data library for live previews. It no longer prepares private copies of game data or writes provider tables. Old files under `prepared` are left untouched and ignored.
+**Finish setup**, **Save source** and **Save packs** write the instance’s `data-sources.json`. TownPortal uses the launcher’s local readers for live previews. It no longer prepares private copies of game data or writes provider tables. Old files under `prepared` are left untouched and ignored.
 
-At startup Sanctuary runs its own data service to validate the selected sources, resolve enabled packs in saved priority order and register loose files. The server holds this selection until it stops. Restart to apply changes. Keep the original game and pack folders accessible.
+At startup Sanctuary uses its native data reader to validate the selected sources, resolve enabled packs in saved priority order and register loose files. The server holds this selection until it stops. Restart to apply changes. Keep the original game and pack folders accessible.
 
 Console checks include `CPKs/Common.cpk` and `Update/CPKs/Patch2_7_7.cpk`. Archive directories are searchable. Archive payloads do not supply gameplay values. The synthetic process loads the configured provider, while marker and walk simulations use their own fixtures.
 
@@ -183,7 +183,7 @@ This repository contains source code. Packaging requires PowerShell 7, Windows x
 .\Build.ps1 -Test
 ```
 
-The script builds the independent management target with the static MSVC runtime and publishes the self-contained Sanctuary data service, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
+The script builds the independent management target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
 
 Each build produces a matched pair of files in `dist` and checks it with `--verify-release`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.1.3 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
 

@@ -95,7 +95,7 @@ public sealed partial class MainWindow
             {
                 log.Fail(Operation.Definitions, error);
                 Show("Game data check failed", error is InvalidDataException or TimeoutException ? error.Message :
-                    "Check Sanctuary and the data tool in Setup, then retry.", Button("Try again", () => _ = Scan(full)), true);
+                    "Check Sanctuary in Setup, then retry.", Button("Try again", () => _ = Scan(full)), true);
             }
             finally { if (validation == cancel) validation = null; }
         }

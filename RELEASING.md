@@ -4,7 +4,7 @@
 
 ## Enable Windows builds
 
-Set the repository variable **SANCTUARY_SHA** to a full 40-character commit from the same owner's public D3Sanctuary repository. It must include the CMake target `sanctuary_data`, `src/ServerData` and `src/DataTool`. Until then the workflow reports that only source checks ran. A manual run accepts a candidate SHA for testing. Tags require the configured pin.
+Set the repository variable **SANCTUARY_SHA** to a full 40-character commit from the same owner's public D3Sanctuary repository. It must include the native `d3sanctuary` target with `src/data_sources.cpp`. Until then the workflow reports that only source checks ran. A manual run accepts a candidate SHA for testing. Tags require the configured pin.
 
 Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkout, including the automated tests and an offline package smoke test. The optional interactive Windows tray test remains local. CI artifacts expire after seven days. Ordinary builds use a disposable development key. Use the signed draft assets for distribution.
 

@@ -74,7 +74,7 @@ public sealed partial class MainWindow
                 break;
             case Route.Existing:
                 Field("Trusted D3Sanctuary executable", draft.Existing, v => draft.Existing = v, true);
-                body.Children.Add(Text("Use a trusted server with its matching d3data.exe. Both run in place.", 14, Muted));
+                body.Children.Add(Text("Choose a trusted d3sanctuary.exe to run in place.", 14, Muted));
                 break;
             case Route.Developer when plan.Advanced:
                 Field("Trusted D3Sanctuary source folder", draft.Source, v => draft.Source = v);

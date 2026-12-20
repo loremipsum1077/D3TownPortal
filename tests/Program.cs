@@ -532,7 +532,7 @@ try
     var bundle = Setup.Bundle ?? throw new Exception("Missing packaged bundle");
     Expect(legacy.BundleRevision == bundle.Revision && upgrades.AvailableUpgrade(legacy) == null,
         "fresh install records bundled revision and needs no upgrade");
-    // Give the private test installation a distinct pair of valid PE files.
+    // Give the private test installation a distinct legacy server and companion fixture.
     var legacyTool = Path.Combine(legacy.Folder, "d3data.exe");
     File.AppendAllText(legacy.Installed, "previous local build");
     File.AppendAllText(legacyTool, "previous local build");
@@ -556,13 +556,15 @@ try
     var oldSingle = new Setup(PathOf("old single server"));
     var singlePlan = new Plan();
     oldSingle.Prepare(singlePlan, events, token).GetAwaiter().GetResult();
-    File.Delete(Path.Combine(oldSingle.DefaultFolder, "d3data.exe"));
+    Expect(!File.Exists(Path.Combine(oldSingle.DefaultFolder, "d3data.exe")), "single executable install");
+    File.AppendAllText(singlePlan.Installed, "previous build");
+    singlePlan.Digest = Setup.Hash(singlePlan.Installed);
     singlePlan.ToolDigest = "";
     singlePlan.BundleRevision = 0;
     oldSingle.Save(singlePlan);
     oldSingle.Upgrade(events, token).GetAwaiter().GetResult();
     Expect(oldSingle.Verify(oldSingle.Load(), token).Result == "stopped" &&
-        oldSingle.Load().ToolDigest == bundle.Tool, "legacy Express gets the bundled data tool");
+        oldSingle.Load().ToolDigest == "", "legacy Express upgrades to native data");
     legacy.BundleRevision = bundle.Revision - 1;
     legacy.Packs = PathOf("missing for upgrade");
     upgrades.Save(legacy);
@@ -605,9 +607,9 @@ try
     upgrades.Upgrade(events, token).GetAwaiter().GetResult();
     var upgraded = new Setup(upgrades.Home).Load();
     Expect(upgraded.Installed != legacy.Installed && upgrades.Target(upgraded) == upgraded.Installed &&
-        upgraded.BundleRevision == bundle.Revision && upgraded.Digest == bundle.Server && upgraded.ToolDigest == bundle.Tool &&
+        upgraded.BundleRevision == bundle.Revision && upgraded.Digest == bundle.Server && upgraded.ToolDigest == "" &&
         upgrades.AvailableUpgrade(upgraded) == null && upgrades.Verify(upgraded, token).Result == "stopped",
-        "verified server pair activated and persists after restart");
+        "verified server activated and persists after restart");
     Expect(Setup.Hash(dataPath) == originalData && upgraded.PackOrder.SequenceEqual(legacy.PackOrder) &&
         Setup.Hash(legacy.Installed) == legacy.Digest && Setup.Hash(legacyTool) == legacy.ToolDigest,
         "upgrade keeps pack order, source file and previous executables intact");
@@ -667,7 +669,7 @@ try
     upgrades.Switch(peer);
     upgrades.DeleteBackup(upgrades.Backups().Single(b => b.Reason == "Before restore"));
     var cleanup = upgrades.Storage(token);
-    Expect(cleanup.Unused.Count == 1 && cleanup.Builds > 0 && cleanup.History > 0, "only unused versioned pair offered");
+    Expect(cleanup.Unused.Count == 1 && cleanup.Builds > 0 && cleanup.History > 0, "only unused versioned build offered");
     upgrades.Save(upgraded, false);
     upgrades.Backup("Keep this build");
     upgrades.Save(legacy, false);

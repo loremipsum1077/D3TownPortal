@@ -22,9 +22,9 @@ try {
         }
     }
     if (!$cmake) { throw 'Install Visual Studio Desktop development with C++ and CMake tools.' }
-    & $cmake -S $Source -B build/standalone -A x64 "-DD3_DOTNET=$dotnet" "-DD3_DATA_NO_RESTORE=$([int]$NoRestore.IsPresent)" -DBUILD_TESTING=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+    & $cmake -S $Source -B build/standalone -A x64 -DBUILD_TESTING=OFF -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
     if ($LASTEXITCODE) { throw 'Server configuration failed.' }
-    & $cmake --build build/standalone --config Release --target sanctuary_data
+    & $cmake --build build/standalone --config Release --target d3sanctuary
     if ($LASTEXITCODE -or !(Test-Path build/standalone/Release/d3sanctuary.exe)) { throw 'Server build failed.' }
     if ($AppVersion -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') { throw 'Use a three-part application version.' }
     if ($UpdateFeed -and ((!$SigningKey -and !$UpdatePublicKey) -or ([uri]$UpdateFeed).Scheme -ne 'https' -or !$UpdateFeed.EndsWith('/'))) {
@@ -53,11 +53,9 @@ try {
         ConvertTo-Json | Set-Content build/update-channel.json -Encoding utf8NoBOM
     $options = @("-p:Version=$AppVersion", '-c','Release','-m:1','-p:UseSharedCompilation=false')
     if ($NoRestore) { $options += '--no-restore' }
-    $options += "-p:SanctuaryRoot=$((Resolve-Path $Source).Path)"
-    if (!(Test-Path build/standalone/Release/d3data.exe)) { throw 'Missing Sanctuary data tool.' }
 
     # Development packages can share a Sanctuary version. Keep the original
-    # revision when repackaging exactly the same pair of executables.
+    # revision when repackaging exactly the same server executable.
     $manifest = 'build/standalone/bundle.json'
     $version = (Select-String -Path 'build/standalone/CMakeCache.txt' -Pattern '^CMAKE_PROJECT_VERSION:STATIC=').Line
     if (!$version) { throw 'Missing Sanctuary version.' }
@@ -65,11 +63,10 @@ try {
         Version = $version.Split('=')[1]
         Revision = [DateTime]::UtcNow.Ticks
         Server = (Get-FileHash build/standalone/Release/d3sanctuary.exe -Algorithm SHA256).Hash
-        Tool = (Get-FileHash build/standalone/Release/d3data.exe -Algorithm SHA256).Hash
     }
     if (Test-Path $manifest) {
         $old = Get-Content $manifest -Raw | ConvertFrom-Json
-        if ($old.Server -eq $bundle.Server -and $old.Tool -eq $bundle.Tool -and $old.Version -eq $bundle.Version) {
+        if ($old.Server -eq $bundle.Server -and $old.Version -eq $bundle.Version) {
             $bundle.Revision = $old.Revision
         }
     }

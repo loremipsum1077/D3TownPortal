@@ -1,6 +1,6 @@
 namespace TownPortal;
 
-public record BuildCopy(string Folder, long Bytes);
+public record BuildCopy(string Folder, long Bytes, bool Paired);
 public record StorageReport(long History, long Packs, long Builds, List<BuildCopy> Unused);
 
 public sealed partial class Setup
@@ -131,17 +131,19 @@ public sealed partial class Setup
                 CheckLocal(dir);
                 var server = Path.Combine(dir, "d3sanctuary.exe");
                 var tool = Tool(server);
-                if (!File.Exists(server) || !File.Exists(tool) || Directory.GetFileSystemEntries(dir).Length != 2 ||
-                    (File.GetAttributes(server) | File.GetAttributes(tool)).HasFlag(FileAttributes.ReparsePoint)) continue;
-                long bytes = new FileInfo(server).Length + new FileInfo(tool).Length;
+                var paired = File.Exists(tool);
+                if (!File.Exists(server) || Directory.GetFileSystemEntries(dir).Length != (paired ? 2 : 1) ||
+                    File.GetAttributes(server).HasFlag(FileAttributes.ReparsePoint) ||
+                    (paired && File.GetAttributes(tool).HasFlag(FileAttributes.ReparsePoint))) continue;
+                long bytes = new FileInfo(server).Length + (paired ? new FileInfo(tool).Length : 0);
                 builds += bytes;
                 if (references.Any(path => path.Equals(dir, StringComparison.OrdinalIgnoreCase) ||
                     path.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) continue;
                 var digest = Hash(server);
-                var toolHash = Hash(tool);
+                var toolHash = paired ? Hash(tool) : "";
                 if (pinned.Contains(digest + ":" + toolHash) ||
                     !dir.Equals(BuildFolder(root, digest, toolHash), StringComparison.OrdinalIgnoreCase)) continue;
-                unused.Add(new(dir, bytes));
+                unused.Add(new(dir, bytes, paired));
             }
         }
         return new(history, packs, builds, unused);
@@ -157,7 +159,7 @@ public sealed partial class Setup
             token.ThrowIfCancellationRequested();
             var dir = current.Unused.Single(b => b == build).Folder;
             CheckLocal(dir);
-            File.Delete(Path.Combine(dir, "d3data.exe"));
+            if (build.Paired) File.Delete(Path.Combine(dir, "d3data.exe"));
             File.Delete(Path.Combine(dir, "d3sanctuary.exe"));
             Directory.Delete(dir);
         }

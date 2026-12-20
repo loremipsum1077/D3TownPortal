@@ -20,6 +20,7 @@ public sealed class Plan : DataConfig
     public string Version { get; set; } = "";
     public long BundleRevision { get; set; }
     public string Digest { get; set; } = "";
+    // Only legacy installations pin a separate provider executable.
     public string ToolDigest { get; set; } = "";
     public string Installed { get; set; } = "";
     public bool Complete { get; set; }
@@ -157,9 +158,7 @@ public sealed partial class Setup(string home)
             if (!Path.IsPathFullyQualified(p.Existing) || !File.Exists(p.Existing)
                 || !Path.GetFileName(p.Existing).Equals("d3sanctuary.exe", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Choose a trusted d3sanctuary.exe, or go back and select Express.");
-            if (!File.Exists(Tool(p.Existing)))
-                throw new InvalidDataException("Choose a server with d3data.exe beside it, or use the included build.");
-            return "Existing server and data tool found. Their compatibility will be checked during setup.";
+            return "Existing server found. Compatibility will be checked during setup.";
         }
         if (p.Mode == Route.Developer)
         {
@@ -174,14 +173,9 @@ public sealed partial class Setup(string home)
         if (!Path.IsPathFullyQualified(target)) throw new InvalidDataException("Choose an absolute installation folder.");
         var dir = new DirectoryInfo(Path.GetDirectoryName(target)!);
         while (!dir.Exists) dir = dir.Parent ?? throw new InvalidDataException("Choose an available drive.");
-        using var tool = Payload("DataTool");
-        if (new DriveInfo(dir.Root.FullName).AvailableFreeSpace < (payload.Length + tool.Length) * 2 + 1048576)
+        if (new DriveInfo(dir.Root.FullName).AvailableFreeSpace < payload.Length * 2 + 1048576)
             throw new InvalidDataException("Free some disk space or choose a different location.");
         using (File.Create(Path.Combine(dir.FullName, Path.GetRandomFileName()), 1, FileOptions.DeleteOnClose)) { }
-        var toolDigest = Convert.ToHexString(SHA256.HashData(tool));
-        if (File.Exists(Tool(target)) && Hash(Tool(target)) != toolDigest &&
-            (target != p.Installed || p.ToolDigest != toolDigest))
-            throw new InvalidDataException("Another data tool is in this folder. Choose an empty folder in Custom.");
         var digest = Convert.ToHexString(SHA256.HashData(payload));
         if (File.Exists(target) && Hash(target) != digest)
         {
@@ -192,11 +186,11 @@ public sealed partial class Setup(string home)
         return "Bundled server available. Storage and write access checked.";
     }
 
-    void Install(Plan p, CancellationToken token, bool tool = false)
+    void Install(Plan p, CancellationToken token)
     {
-        using var payload = Payload(tool ? "DataTool" : "Sanctuary");
+        using var payload = Payload();
         var digest = Convert.ToHexString(SHA256.HashData(payload));
-        var target = tool ? Tool(Target(p)) : Target(p);
+        var target = Target(p);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         if (File.Exists(target) && Hash(target) == digest) return;
         var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -206,7 +200,7 @@ public sealed partial class Setup(string home)
             using (var file = File.Open(temp, FileMode.CreateNew, FileAccess.Write)) payload.CopyTo(file);
             if (Hash(temp) != digest) throw new InvalidDataException("File verification failed. Retry setup.");
             token.ThrowIfCancellationRequested();
-            if (File.Exists(target) && Target(p) == p.Installed && (tool ? p.ToolDigest : p.Digest) == digest)
+            if (File.Exists(target) && Target(p) == p.Installed && p.Digest == digest)
                 File.Replace(temp, target, target + "." + Guid.NewGuid().ToString("N") + ".bak");
             else File.Move(temp, target);
         }
@@ -243,11 +237,11 @@ public sealed partial class Setup(string home)
             progress.Report("Installing and verifying the local server");
             Install(p, token);
         }
-        if (p.Mode != Route.Existing) Install(p, token, tool: true);
-        p.ToolDigest = File.Exists(Tool(exe)) ? Hash(Tool(exe)) : "";
         progress.Report("Checking the management interface");
         var hash = Hash(exe);
         var doctor = await Command(exe, "doctor", token);
+        if (!doctor.NativeData)
+            throw new InvalidDataException("Choose a Sanctuary build with built-in data support or use Express.");
         if (doctor.Code == "setup_required")
         {
             progress.Report("Creating your private instance");
@@ -258,10 +252,11 @@ public sealed partial class Setup(string home)
         progress.Report("Running an offline check");
         await Command(exe, "simulate", token);
         p.Installed = exe;
+        p.ToolDigest = "";
         p.Digest = hash;
         p.Version = doctor.Version;
         p.BundleRevision = p.Mode is Route.Express or Route.Custom && Bundle is { } bundle &&
-            bundle.Server == hash && bundle.Tool == p.ToolDigest ? bundle.Revision : 0;
+            bundle.Server == hash ? bundle.Revision : 0;
         p.Complete = true;
         p.Page = Step.Home;
         WritePlan(Current.Id, p, true);
@@ -269,11 +264,7 @@ public sealed partial class Setup(string home)
 
     public void CheckExecutable(Plan p)
     {
-        if (p.ToolDigest == "")
-            throw new InvalidDataException(AvailableUpgrade(p) != null
-                ? "Upgrade Sanctuary to install the matching data tool."
-                : "Update Sanctuary under Setup. Choose Custom and an empty folder for the server and its data tool.");
-        if (!File.Exists(Tool(p.Installed)) || Hash(Tool(p.Installed)) != p.ToolDigest)
+        if (p.ToolDigest != "" && (!File.Exists(Tool(p.Installed)) || Hash(Tool(p.Installed)) != p.ToolDigest))
             throw new InvalidDataException("Sanctuary data tool missing or changed. Repair the installation.");
         if (!File.Exists(p.Installed) || Hash(p.Installed) != p.Digest)
             throw new InvalidDataException("Server missing or changed. Review installation to restore or select it again.");

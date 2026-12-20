@@ -50,7 +50,7 @@ public static class Processes
         }
     }
 
-    public record Reply(string Code, string Version, string? Sources = null);
+    public record Reply(string Code, string Version, string? Sources = null, bool NativeData = false);
     public static Reply Decode(string output, string command, int exit)
     {
         try
@@ -62,9 +62,10 @@ public static class Processes
             if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != command
                 || root.GetProperty("playable").GetBoolean() || string.IsNullOrWhiteSpace(version))
                 throw new JsonException();
+            bool nativeData = root.TryGetProperty("nativeData", out var native) && native.ValueKind == JsonValueKind.True;
             if (!root.GetProperty("ok").GetBoolean())
             {
-                if (command == "doctor" && code == "setup_required" && exit == 3) return new(code, version);
+                if (command == "doctor" && code == "setup_required" && exit == 3) return new(code, version, NativeData: nativeData);
                 throw new ServerFailure(code switch
                 {
                     "busy" or "already_running" => Cause.Busy,
@@ -74,7 +75,7 @@ public static class Processes
                 }, code switch
                 {
                     "busy" or "already_running" => "Another operation is in progress. Wait a moment and retry.",
-                    "data_setup_failed" => "Sanctuary could not load saved sources. Check the data tool, game folder and enabled packs.",
+                    "data_setup_failed" => "Sanctuary could not load saved sources. Check the game folder and enabled packs.",
                     "storage_error" => "Check your local storage permissions and free space.",
                     _ => $"Sanctuary reported {code}. Check the installation and retry."
                 });
@@ -91,7 +92,7 @@ public static class Processes
             string? sources = null;
             if (command == "start" && code == "started" && root.TryGetProperty("custom", out var custom))
                 sources = $"Loaded at startup  ·  {custom.GetInt32():N0} custom  ·  {root.GetProperty("loose").GetInt32():N0} loose  ·  Missing IDs {root.GetProperty("missing").GetInt32():N0}";
-            return new(code!, version, sources);
+            return new(code!, version, sources, nativeData);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
         {

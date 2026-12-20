@@ -34,7 +34,7 @@ public record LogEntry(DateTime Utc, Operation Task, Outcome Result, Cause Reaso
         Cause.Busy => "Stop the running instance or wait for the current operation to finish.",
         Cause.Unsupported => "Check for a compatible Sanctuary build in Setup.",
         Cause.UnexpectedExit => "Recheck the local instance on Home before restarting.",
-        Cause.SourceLoad => "Check the data tool, game folders and enabled packs.",
+        Cause.SourceLoad => "Check the game folders and enabled packs.",
         Cause.MissingDependencies or Cause.InvalidRecords => "Open Home and review game data issues.",
         Cause.MissingRecords => "Review missing IDs in Data Coverage.",
         _ => Task switch
