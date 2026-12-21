@@ -86,6 +86,14 @@ try
         Fails(() => PlayRun.Parse("{\"schema\":1,\"command\":\"start\",\"code\":\"started\",\"ok\":true}"), "play rejects other commands");
         Fails(() => PlayRun.Parse("not json"), "play rejects garbage");
 
+        Expect(new[] { "192.168.1.20", "10.0.0.5", "172.16.0.1", "172.31.0.1", "100.64.0.1", "100.127.9.9" }.All(PlayRun.PrivateAddress)
+            && !new[] { "127.0.0.1", "8.8.8.8", "172.32.0.1", "100.128.0.1", "192.168.01.2", "192.168.1", "1.2.3.4.5", "", "x.y.z.w",
+                "192.168.1.256", " 192.168.1.2" }.Any(PlayRun.PrivateAddress), "private addresses");
+        Expect(PlayRun.PlayArgs("D", PlayRun.Mode.Alone, "").SequenceEqual(["play", "--data-dir", "D", "--json"])
+            && PlayRun.PlayArgs("D", PlayRun.Mode.Host, "192.168.1.20")[^2..].SequenceEqual(["--host", "192.168.1.20"])
+            && PlayRun.PlayArgs("D", PlayRun.Mode.Join, "100.64.0.9")[^2..].SequenceEqual(["--join", "100.64.0.9"]), "play arguments");
+        Fails(() => PlayRun.PlayArgs("D", PlayRun.Mode.Join, "8.8.8.8"), "public join refused");
+
         var accounts = PlayRun.ParseHeroes("{\"schema\":1,\"version\":\"0.1.0\",\"command\":\"heroes\",\"ok\":true," +
             "\"code\":\"heroes_listed\",\"state\":\"unknown\",\"playable\":false,\"accounts\":[{\"id\":1,\"name\":\"Local\"," +
             "\"heroes\":[{\"id\":1,\"name\":\"Aldric\",\"class\":\"DemonHunter\",\"level\":12,\"hardcore\":true," +
@@ -95,6 +103,15 @@ try
             && PlayRun.ClassLabel(accounts[0].Heroes[0].Class) == "Demon Hunter", "heroes listed");
         Fails(() => PlayRun.ParseHeroes("{\"schema\":1,\"command\":\"heroes\",\"ok\":false,\"code\":\"setup_required\"}"),
             "heroes failure");
+        Expect(!accounts[0].HasPassword && PlayRun.ParseHeroes("{\"schema\":1,\"command\":\"heroes\",\"ok\":true," +
+            "\"code\":\"heroes_listed\",\"accounts\":[{\"id\":2,\"name\":\"Bryn\",\"hasPassword\":true,\"heroes\":[]}]}")
+            is [{ Name: "Bryn", HasPassword: true }], "account password flag");
+        Expect(PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"account\",\"ok\":true,\"code\":\"account_created\",\"accountId\":2}")
+            == "account_created", "account created");
+        Fails(() => PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"account\",\"ok\":false,\"code\":\"account_exists\"}"),
+            "account exists refused");
+        Fails(() => PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"heroes\",\"ok\":true,\"code\":\"account_created\"}"),
+            "account rejects other commands");
 
         var instance = PathOf("play instance");
         Directory.CreateDirectory(instance);

@@ -1,3 +1,5 @@
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text.Json;
 
 namespace TownPortal;
@@ -10,6 +12,59 @@ public static class PlayRun
 
     public sealed record Config(string Checkout, string Client, string GameData, string Decomp);
 
+    // Who plays: only this PC, friends who join this PC, or this PC joining a friend.
+    public enum Mode { Alone, Host, Join }
+
+    // A private IPv4 address that friends may use: a home network (10/8,
+    // 172.16/12, 192.168/16) or a private overlay such as Tailscale (100.64/10).
+    // The same rule as d3sanctuary's, which checks it again.
+    public static bool PrivateAddress(string text)
+    {
+        var parts = text.Split('.');
+        if (parts.Length != 4) return false;
+        var bytes = new int[4];
+        for (var i = 0; i < 4; i++)
+        {
+            var part = parts[i];
+            if (part.Length is 0 or > 3 || part.Any(c => c is < '0' or > '9') || (part.Length > 1 && part[0] == '0'))
+                return false;
+            bytes[i] = int.Parse(part);
+            if (bytes[i] > 255) return false;
+        }
+        return bytes[0] == 10 || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31) || (bytes[0] == 192 && bytes[1] == 168)
+            || (bytes[0] == 100 && bytes[1] is >= 64 and <= 127);
+    }
+
+    // This PC's private addresses, each with the name of its network adapter.
+    public static (string Address, string Adapter)[] LocalAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses
+                    .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork)
+                    .Select(a => (a.Address.ToString(), n.Name)))
+                .Where(a => PrivateAddress(a.Item1))
+                .Distinct().ToArray();
+        }
+        catch (NetworkInformationException) { return []; }
+    }
+
+    // The arguments of `d3sanctuary play` for a mode.
+    public static string[] PlayArgs(string instance, Mode mode, string address)
+    {
+        var args = new List<string> { "play", "--data-dir", instance, "--json" };
+        if (mode != Mode.Alone)
+        {
+            if (!PrivateAddress(address))
+                throw new InvalidDataException(mode == Mode.Host ? "Choose one of this PC's private network addresses."
+                    : "Enter the host's private network address, such as 192.168.1.20 or 100.101.102.103.");
+            args.AddRange([mode == Mode.Host ? "--host" : "--join", address]);
+        }
+        return [.. args];
+    }
+
     public sealed record Event(string Kind, string Id, string Text, string? Code = null, bool Ok = false,
         string? Service = null, string? Name = null)
     {
@@ -19,7 +74,7 @@ public static class PlayRun
     public sealed record Hero(long Id, string Name, string Class, long Level, bool Hardcore, bool Seasonal,
         DateTimeOffset? LastPlayed);
 
-    public sealed record Account(long Id, string Name, Hero[] Heroes);
+    public sealed record Account(long Id, string Name, Hero[] Heroes, bool HasPassword = false);
 
     // The unmodified client inside the PC client folder that Setup checked.
     public static string ClientExe(string pc) => Path.Combine(pc, "x64", "Diablo III64.exe");
@@ -115,7 +170,8 @@ public static class PlayRun
         "already_running" => "Sanctuary is already running in this workspace.",
         "busy" => "Another operation is in progress. Wait a moment and retry.",
         "setup_required" => "Finish setup for this workspace first.",
-        "invalid_arguments" => "This D3Sanctuary build has no play support. Upgrade the server first.",
+        "invalid_arguments" => "This D3Sanctuary build cannot play this way. Upgrade the server first.",
+        "host_unavailable" => "That address does not belong to this PC any more. Choose another one and start again.",
         _ => $"Sanctuary reported {code}. Open Logs for details."
     };
 
@@ -133,7 +189,8 @@ public static class PlayRun
                 throw new InvalidDataException(Explain(root.GetProperty("code").GetString() ?? "", null));
             return root.GetProperty("accounts").EnumerateArray().Select(account => new Account(
                 account.GetProperty("id").GetInt64(), account.GetProperty("name").GetString() ?? "",
-                account.GetProperty("heroes").EnumerateArray().Select(hero => new Hero(
+                HasPassword: account.TryGetProperty("hasPassword", out var locked) && locked.ValueKind == JsonValueKind.True,
+                Heroes: account.GetProperty("heroes").EnumerateArray().Select(hero => new Hero(
                     hero.GetProperty("id").GetInt64(), hero.GetProperty("name").GetString() ?? "",
                     hero.GetProperty("class").GetString() ?? "", hero.GetProperty("level").GetInt64(),
                     hero.GetProperty("hardcore").GetBoolean(), hero.GetProperty("seasonal").GetBoolean(),
@@ -145,6 +202,40 @@ public static class PlayRun
         {
             throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that can list heroes.");
         }
+    }
+
+    // The result of `d3sanctuary account ...`: the code on success, or an
+    // exception with words for the person.
+    public static string ParseAccountChange(string output)
+    {
+        string code;
+        bool ok;
+        try
+        {
+            using var doc = JsonDocument.Parse(output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "account")
+                throw new JsonException();
+            code = root.GetProperty("code").GetString() ?? "";
+            ok = root.GetProperty("ok").GetBoolean();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that can change accounts.");
+        }
+        if (ok && code is "account_created" or "password_set" or "password_removed" or "account_renamed" or "account_deleted")
+            return code;
+        throw new InvalidDataException(code switch
+        {
+            "invalid_name" => "Use 1 to 32 characters for the name, with no spaces at the start or end.",
+            "invalid_password" => "Use 4 to 128 characters for the password.",
+            "account_exists" => "An account with that name already exists.",
+            "account_missing" => "That account no longer exists. Refresh the page.",
+            "saves_in_use" => "Stop play before you delete an account.",
+            "setup_required" => "Finish setup for this workspace first.",
+            "invalid_arguments" => "This D3Sanctuary build cannot change accounts. Upgrade the server first.",
+            _ => $"Sanctuary reported {code}. Check the installation and retry."
+        });
     }
 
     public static string ClassLabel(string name) => name switch

@@ -18,6 +18,8 @@ public sealed partial class MainWindow
     readonly List<string> playLines = [];
     TextBlock? playStatus, playEvents;
     string? logRun, logFile;
+    PlayRun.Mode playMode;
+    string playAddress = "";
 
     // The Switch romfs folder below the saved game data folder.
     static string GameData(Plan plan)
@@ -87,6 +89,8 @@ public sealed partial class MainWindow
         Folder("D3Sanctuary checkout", checkout, "Where the game server and launcher were built", v => checkout = v);
         Folder("NSDiablo3Decomp checkout", decomp, "Used for the attribute table", v => decomp = v);
 
+        PlayersSection(running);
+
         if (playLines.Count > 0)
         {
             body.Children.Add(Text("Progress", 17, Ivory, true));
@@ -102,17 +106,66 @@ public sealed partial class MainWindow
             : Button("Play", () => Run(Operation.Play, "Starting Sanctuary…", async token =>
             {
                 if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC client in Data Sources first.");
-                if (data == "") throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
+                // Joining a friend runs only the client; the friend's PC runs the game.
+                if (data == "" && playMode != PlayRun.Mode.Join)
+                    throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
+                var args = PlayRun.PlayArgs(setup.Instance, playMode, playAddress);
                 await setup.Verify(plan, token);
                 PlayRun.WriteConfig(setup.Instance, new(checkout, client, data, decomp));
-                StartPlay();
+                StartPlay(args);
             }, () => Navigate(Section.Play)), true);
         Footer(Button("Open logs", () => Navigate(Section.Logs)), action);
     }
 
-    void StartPlay()
+    // Alone, hosting friends on a private network, or joining a friend's game.
+    void PlayersSection(bool running)
     {
-        var process = Processes.Start(plan.Installed, ["play", "--data-dir", setup.Instance, "--json"]);
+        body.Children.Add(Text("Players", 17, Ivory, true));
+        var modes = new[] { "Just me", "Host: friends join this PC", "Join a friend's game" };
+        var picker = new ComboBox { ItemsSource = modes, SelectedIndex = (int)playMode, MinWidth = 260, IsEnabled = !running };
+        Avalonia.Automation.AutomationProperties.SetName(picker, "Players");
+        picker.SelectionChanged += (_, _) =>
+        {
+            if (picker.SelectedIndex < 0 || (int)playMode == picker.SelectedIndex) return;
+            playMode = (PlayRun.Mode)picker.SelectedIndex;
+            playAddress = "";
+            Navigate(Section.Play);
+        };
+        body.Children.Add(picker);
+        if (playMode == PlayRun.Mode.Host)
+        {
+            var addresses = PlayRun.LocalAddresses();
+            if (addresses.Length == 0)
+            {
+                body.Children.Add(Text("This PC has no private network address. Connect to your home network, or to a private " +
+                    "network such as Tailscale, ZeroTier or WireGuard, then come back.", 13, Amber));
+                return;
+            }
+            if (!addresses.Any(a => a.Address == playAddress)) playAddress = addresses[0].Address;
+            var choice = new ComboBox { ItemsSource = addresses.Select(a => $"{a.Address}  ·  {a.Adapter}").ToArray(),
+                SelectedIndex = Array.FindIndex(addresses, a => a.Address == playAddress), MinWidth = 260, IsEnabled = !running };
+            Avalonia.Automation.AutomationProperties.SetName(choice, "Address friends join at");
+            choice.SelectionChanged += (_, _) => { if (choice.SelectedIndex >= 0) playAddress = addresses[choice.SelectedIndex].Address; };
+            body.Children.Add(Stack(7, Text("Address friends join at", 14, Ivory, true), choice));
+            body.Children.Add(Text("Friends need an account with a password from the Accounts page, and must be on the same " +
+                "home network or private network. Nothing is opened to the internet. Windows may ask once whether " +
+                "d3sanctuary may accept connections: allow it on private networks only.", 13, Muted));
+        }
+        else if (playMode == PlayRun.Mode.Join)
+        {
+            var input = new TextBox { Text = playAddress, PlaceholderText = "For example 192.168.1.20", MinHeight = 40,
+                MaxLength = 15, IsEnabled = !running };
+            Avalonia.Automation.AutomationProperties.SetName(input, "Host address");
+            input.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) playAddress = input.Text?.Trim() ?? ""; };
+            body.Children.Add(Stack(7, Text("Host address", 14, Ivory, true), input));
+            body.Children.Add(Text("Ask the host for the address TownPortal shows them. Sign in on the game's login page with " +
+                "the account and password the host made for you. Only the game client runs on this PC.", 13, Muted));
+        }
+    }
+
+    void StartPlay(string[] args)
+    {
+        var process = Processes.Start(plan.Installed, args);
         process.BeginErrorReadLine();
         child = process;
         playing = true;
@@ -137,7 +190,15 @@ public sealed partial class MainWindow
                 switch (item.Kind)
                 {
                     case "step": playState = $"Starting the {PlayRun.Program(item.Id)}…"; break;
-                    case "ready": playReady = true; playState = "Running. Have fun in Sanctuary."; break;
+                    case "ready":
+                        playReady = true;
+                        playState = playMode switch
+                        {
+                            PlayRun.Mode.Host => $"Running. Friends can join at {playAddress}.",
+                            PlayRun.Mode.Join => "Running. Have fun in your friend's game.",
+                            _ => "Running. Have fun in Sanctuary."
+                        };
+                        break;
                     case "client_exited": playState = "The game closed. Stopping…"; break;
                 }
                 var text = item.Kind == "stub" ? $"Reached an unfinished game function: {item.Name}" : item.Text;
@@ -236,8 +297,12 @@ public sealed partial class MainWindow
                 body.Children.Add(Text("No heroes yet. Create one on the character screen after you press Play.", 14, Muted));
             foreach (var account in accounts)
             {
-                body.Children.Add(GridOf("*,Auto", Text(account.Name, 17, Ivory, true),
-                    Text(account.Heroes.Length == 1 ? "1 hero" : $"{account.Heroes.Length} heroes", 13, Muted)));
+                var count = account.Heroes.Length == 1 ? "1 hero" : $"{account.Heroes.Length} heroes";
+                body.Children.Add(GridOf("*,Auto", Stack(2, Text(account.Name, 17, Ivory, true),
+                        Text($"{count}  ·  {(account.HasPassword ? "Password set" : "No password")}", 13, Muted)),
+                    Row(6, Button("Rename", () => AccountForm("rename", account)),
+                        Button("Password", () => AccountForm("password", account)),
+                        Button("Delete", () => AccountForm("delete", account)))));
                 foreach (var hero in account.Heroes)
                 {
                     var tags = string.Join("  ·  ", new[] { $"Level {hero.Level}", PlayRun.ClassLabel(hero.Class),
@@ -249,7 +314,64 @@ public sealed partial class MainWindow
                     body.Children.Add(row);
                 }
             }
-            Footer(Button("Backups", () => Navigate(Section.Backups)), Button("Refresh", () => Navigate(Section.Accounts), true));
+            body.Children.Add(Text("Friends who join your games sign in on the game's login page with their account name and password. " +
+                "Playing alone, an empty or new name uses the first account.", 13, Muted));
+            Footer(Row(6, Button("Backups", () => Navigate(Section.Backups)), Button("Refresh", () => Navigate(Section.Accounts))),
+                Button("New account", () => AccountForm("create", null), true));
         });
+    }
+
+    // One form for each account change: create, rename, password and delete.
+    void AccountForm(string action, PlayRun.Account? account)
+    {
+        body.Children.Clear();
+        message.Text = "";
+        scroll.Offset = default;
+        var who = account?.Name ?? "";
+        var (title, description) = action switch
+        {
+            "create" => ("New account", "Each friend who plays with you needs an account. Choose a password so only they can use it."),
+            "rename" => ($"Rename {who}", "The heroes stay with the account."),
+            "password" => ($"Password for {who}", "Leave both boxes empty to remove the password."),
+            _ => ($"Delete {who}", account!.Heroes.Length == 0 ? "This account has no heroes."
+                : $"This also deletes its {(account.Heroes.Length == 1 ? "hero" : $"{account.Heroes.Length} heroes")}: " +
+                  string.Join(", ", account.Heroes.Select(h => h.Name)) + ". Make a backup first if you may want them back.")
+        };
+        Heading("Accounts", title, description);
+        TextBox? name = null, secret = null, again = null;
+        TextBox Field(string label, string text, bool hidden)
+        {
+            var box = new TextBox { Text = text, PlaceholderText = label, MinHeight = 40, MaxLength = hidden ? 128 : 32 };
+            if (hidden) box.PasswordChar = '•';
+            Avalonia.Automation.AutomationProperties.SetName(box, label);
+            body.Children.Add(Stack(7, Text(label, 14, Ivory, true), box));
+            return box;
+        }
+        if (action is "create" or "rename") name = Field("Account name", action == "rename" ? who : "", false);
+        if (action is "create" or "password")
+        {
+            secret = Field(action == "create" ? "Password (optional)" : "New password", "", true);
+            again = Field("Repeat the password", "", true);
+        }
+        Footer(Button("Cancel", () => Navigate(Section.Accounts)), Button(action switch
+        {
+            "create" => "Create account", "rename" => "Save name", "password" => "Save password", _ => "Delete account"
+        }, () =>
+        {
+            var password = secret?.Text ?? "";
+            if (secret != null && password != (again?.Text ?? ""))
+            {
+                message.Text = "The passwords do not match.";
+                return;
+            }
+            var target = action == "create" ? (name?.Text ?? "").Trim() : who;
+            var newName = action == "rename" ? (name?.Text ?? "").Trim() : null;
+            Run(Operation.AccountChange, "Saving the account…", async token =>
+            {
+                setup.CheckExecutable(plan);
+                await Processes.Account(plan.Installed, setup.Instance, action, target, token, newName,
+                    secret != null ? password : null);
+            }, () => Navigate(Section.Accounts));
+        }, true));
     }
 }
