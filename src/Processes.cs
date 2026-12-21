@@ -143,6 +143,18 @@ public static class Processes
         return PlayRun.ParseAccountChange(result.Output);
     }
 
+    // Lists the season and event settings, after saving any changes first.
+    // Each change is "id=value"; "reset" clears every setting back to the game's default.
+    public static async Task<PlayRun.Setting[]> Settings(string path, string instance, CancellationToken token,
+        IEnumerable<string>? changes = null, bool reset = false)
+    {
+        var args = new List<string> { "settings", "--data-dir", instance, "--json" };
+        if (reset) args.AddRange(["--reset", "all"]);
+        foreach (var change in changes ?? []) args.AddRange(["--set", change]);
+        var result = await Run(path, [.. args], 30, token);
+        return PlayRun.ParseSettings(result.Output);
+    }
+
     // Returns the zip's file name below bugreports.
     public static async Task<string> BugReport(string path, string instance, CancellationToken token)
     {

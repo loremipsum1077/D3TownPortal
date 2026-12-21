@@ -9,7 +9,7 @@ namespace TownPortal;
 
 public sealed partial class MainWindow
 {
-    enum Section { Home, Play, Logs, Accounts, Workspaces, Backups, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
+    enum Section { Home, Play, Logs, Accounts, Events, Workspaces, Backups, Setup, Sources, Packs, Coverage, Diagnostics, Developer, Settings }
     Section section;
     bool consoleTab;
     DefinitionIssue? repair;
@@ -81,6 +81,7 @@ public sealed partial class MainWindow
         Link(Section.Home, "Home");
         Link(Section.Play, "Play");
         Link(Section.Accounts, "Accounts");
+        Link(Section.Events, "Seasons & events");
         Link(Section.Logs, "Logs");
         Link(Section.Setup, "Setup");
         Link(Section.Sources, "Data Sources");
@@ -105,6 +106,7 @@ public sealed partial class MainWindow
             case Section.Play: PlayPage(); break;
             case Section.Logs: LogsPage(); break;
             case Section.Accounts: AccountsPage(); break;
+            case Section.Events: EventsPage(); break;
             default: RefreshChecks(); break;
         }
     }

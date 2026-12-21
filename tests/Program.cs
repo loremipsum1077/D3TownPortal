@@ -94,6 +94,13 @@ try
             && PlayRun.PlayArgs("D", PlayRun.Mode.Join, "100.64.0.9")[^2..].SequenceEqual(["--join", "100.64.0.9"]), "play arguments");
         Fails(() => PlayRun.PlayArgs("D", PlayRun.Mode.Join, "8.8.8.8"), "public join refused");
 
+        var listed = PlayRun.ParseSettings("{\"schema\":1,\"command\":\"settings\",\"ok\":true,\"code\":\"settings_listed\"," +
+            "\"settings\":[{\"id\":\"season\",\"group\":\"season\",\"kind\":\"number\",\"value\":30,\"default\":1,\"low\":1," +
+            "\"high\":99,\"label\":\"Season number\"}]}");
+        Expect(listed is [{ Id: "season", Value: 30, Default: 1, High: 99, Kind: "number" }], "settings listed");
+        Fails(() => PlayRun.ParseSettings("{\"schema\":1,\"command\":\"settings\",\"ok\":false,\"code\":\"settings_invalid\"}"),
+            "damaged settings");
+
         var accounts = PlayRun.ParseHeroes("{\"schema\":1,\"version\":\"0.1.0\",\"command\":\"heroes\",\"ok\":true," +
             "\"code\":\"heroes_listed\",\"state\":\"unknown\",\"playable\":false,\"accounts\":[{\"id\":1,\"name\":\"Local\"," +
             "\"heroes\":[{\"id\":1,\"name\":\"Aldric\",\"class\":\"DemonHunter\",\"level\":12,\"hardcore\":true," +
