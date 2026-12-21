@@ -42,7 +42,7 @@ jobs:
           }
           if (!$env:SANCTUARY) {
             # The reviewed server build, for development and release builds alike.
-            $env:SANCTUARY = '75d29ba010ef19e270c52f928c001256340ede31'
+            $env:SANCTUARY = '1375efb06d555b0d585a43e15619efce790b0655'
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
           $release = ''
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
