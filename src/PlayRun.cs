@@ -76,6 +76,9 @@ public static class PlayRun
 
     public sealed record Account(long Id, string Name, Hero[] Heroes, bool HasPassword = false);
 
+    // One of the game's own season and event settings that d3sanctuary allows.
+    public sealed record Setting(string Id, string Group, string Kind, int Value, int Default, int Low, int High, string Label);
+
     // The unmodified client inside the PC client folder that Setup checked.
     public static string ClientExe(string pc) => Path.Combine(pc, "x64", "Diablo III64.exe");
 
@@ -171,6 +174,7 @@ public static class PlayRun
         "busy" => "Another operation is in progress. Wait a moment and retry.",
         "setup_required" => "Finish setup for this workspace first.",
         "invalid_arguments" => "This D3Sanctuary build cannot play this way. Upgrade the server first.",
+        "settings_invalid" => "The seasons and events file is damaged. Open Seasons & events and save again.",
         "host_unavailable" => "That address does not belong to this PC any more. Choose another one and start again.",
         _ => $"Sanctuary reported {code}. Open Logs for details."
     };
@@ -234,6 +238,38 @@ public static class PlayRun
             "saves_in_use" => "Stop play before you delete an account.",
             "setup_required" => "Finish setup for this workspace first.",
             "invalid_arguments" => "This D3Sanctuary build cannot change accounts. Upgrade the server first.",
+            _ => $"Sanctuary reported {code}. Check the installation and retry."
+        });
+    }
+
+    // The reply of `d3sanctuary settings`: every allowed setting with its value.
+    public static Setting[] ParseSettings(string output)
+    {
+        string code;
+        try
+        {
+            using var doc = JsonDocument.Parse(output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "settings")
+                throw new JsonException();
+            code = root.GetProperty("code").GetString() ?? "";
+            if (root.GetProperty("ok").GetBoolean())
+                return root.GetProperty("settings").EnumerateArray().Select(s => new Setting(
+                    s.GetProperty("id").GetString() ?? "", s.GetProperty("group").GetString() ?? "",
+                    s.GetProperty("kind").GetString() ?? "", s.GetProperty("value").GetInt32(),
+                    s.GetProperty("default").GetInt32(), s.GetProperty("low").GetInt32(),
+                    s.GetProperty("high").GetInt32(), s.GetProperty("label").GetString() ?? "")).ToArray();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that has seasons and events.");
+        }
+        throw new InvalidDataException(code switch
+        {
+            "invalid_arguments" => "This D3Sanctuary build has no seasons and events yet. Upgrade the server first.",
+            "unknown_setting" or "invalid_setting_value" => "Sanctuary refused a value. Refresh the page and try again.",
+            "settings_invalid" => "The seasons and events file is damaged. Use Reset all to start again.",
+            "setup_required" => "Finish setup for this workspace first.",
             _ => $"Sanctuary reported {code}. Check the installation and retry."
         });
     }
