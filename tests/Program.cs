@@ -129,6 +129,12 @@ try
         Expect(config != null && config.Checkout == Path.Combine(root, "a").Replace('\\', '/')
             && File.ReadAllText(Path.Combine(instance, PlayRun.ConfigFile)).Contains("\"Python\": \"py\""), "play.json written, extra keys kept");
         Fails(() => PlayRun.WriteConfig(instance, new("relative", "b", "c", "d")), "play.json needs full paths");
+        var friend = Path.Combine(root, "friend");
+        PlayRun.WriteConfig(friend, new(Path.Combine(root, "a"), Path.Combine(root, "b.exe"), "", ""), joining: true);
+        Expect(PlayRun.ReadConfig(friend) is { GameData: "", Decomp: "" }
+            && !File.ReadAllText(Path.Combine(friend, PlayRun.ConfigFile)).Contains("Decomp"), "joining needs no game data or Decomp");
+        Fails(() => PlayRun.WriteConfig(friend, new(Path.Combine(root, "a"), Path.Combine(root, "b.exe"), "", "")), "playing needs game data");
+        Fails(() => PlayRun.WriteConfig(friend, new("", Path.Combine(root, "b.exe"), "", ""), joining: true), "joining needs the launcher");
 
         foreach (var run in new[] { "20261220-101500", "20261221-080000", "notes" })
             Directory.CreateDirectory(Path.Combine(instance, "logs", run));

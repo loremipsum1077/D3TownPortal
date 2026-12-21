@@ -64,7 +64,7 @@ public sealed partial class MainWindow
             ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
             : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.");
 
-        body.Children.Add(Text("Source checkouts", 17, Ivory, true));
+        body.Children.Add(Text("Server files", 17, Ivory, true));
         TextBox Folder(string label, string value, string hint, Action<string> set)
         {
             var input = new TextBox { Text = value, PlaceholderText = hint, MinHeight = 40, IsEnabled = !running,
@@ -86,8 +86,8 @@ public sealed partial class MainWindow
             body.Children.Add(Stack(7, Text(label, 14, Ivory, true), GridOf("*,10,Auto", input, new Border(), browse)));
             return input;
         }
-        Folder("D3Sanctuary checkout", checkout, "Where the game server and launcher were built", v => checkout = v);
-        Folder("NSDiablo3Decomp checkout", decomp, "Used for the attribute table", v => decomp = v);
+        Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
+        Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
         PlayersSection(running);
 
@@ -111,7 +111,7 @@ public sealed partial class MainWindow
                     throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
                 var args = PlayRun.PlayArgs(setup.Instance, playMode, playAddress);
                 await setup.Verify(plan, token);
-                PlayRun.WriteConfig(setup.Instance, new(checkout, client, data, decomp));
+                PlayRun.WriteConfig(setup.Instance, new(checkout, client, data, decomp), playMode == PlayRun.Mode.Join);
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
         Footer(Button("Open logs", () => Navigate(Section.Logs)), action);
