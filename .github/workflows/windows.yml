@@ -23,6 +23,7 @@ jobs:
     outputs:
       version: ${{ steps.config.outputs.version }}
       sanctuary: ${{ steps.config.outputs.sanctuary }}
+      sanctuary_release: ${{ steps.config.outputs.sanctuary_release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,21 +31,31 @@ jobs:
       - id: config
         shell: pwsh
         env:
-          SANCTUARY: ${{ inputs.sanctuary_sha || vars.SANCTUARY_SHA }}
+          SANCTUARY: ${{ inputs.sanctuary_sha }}
           PUBLIC_KEY: ${{ vars.TOWNPORTAL_UPDATE_PUBLIC_KEY }}
         run: |
           ./tools/Check-Source.ps1
           $version = ([xml](Get-Content src/TownPortal.csproj -Raw)).Project.PropertyGroup.Version
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
             if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match the project version.' }
-            if (!$env:SANCTUARY -or !$env:PUBLIC_KEY) { throw 'Configure SANCTUARY_SHA and TOWNPORTAL_UPDATE_PUBLIC_KEY for releases.' }
+            if (!$env:PUBLIC_KEY) { throw 'Configure TOWNPORTAL_UPDATE_PUBLIC_KEY for releases. See RELEASING.md.' }
           }
           if (!$env:SANCTUARY) {
-            # Test ordinary pushes against the reviewed native build. Release tags
-            # still require the repository owner to set an explicit pin above.
+            # The reviewed server build, for development and release builds alike.
             $env:SANCTUARY = 'ebc93e09f4c02da5a734ada625a6fde427944301'
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
+          $release = ''
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            # Play needs the matching D3Sanctuary package, so a release bundles a tagged server.
+            $tags = git ls-remote --tags "https://github.com/$env:GITHUB_REPOSITORY_OWNER/D3Sanctuary"
+            if ($LASTEXITCODE) { throw 'Could not list the D3Sanctuary tags.' }
+            foreach ($line in $tags) {
+              if ($line -cmatch '^([a-f0-9]{40})\s+refs/tags/(v\d+\.\d+\.\d+)(\^\{\})?$' -and $Matches[1] -eq $env:SANCTUARY) { $release = $Matches[2] }
+            }
+            if (!$release) { throw 'Release D3Sanctuary first, then pin its tagged commit here.' }
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
+          "sanctuary_release=$release" >> $env:GITHUB_OUTPUT
           "sanctuary=$env:SANCTUARY" >> $env:GITHUB_OUTPUT
 
   windows:
@@ -134,8 +145,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SANCTUARY: ${{ needs.source.outputs.sanctuary }}
+          RELEASE: ${{ needs.source.outputs.sanctuary_release }}
         run: |
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" D3TownPortal.exe update.json SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TownPortal $GITHUB_REF_NAME" \
-            --generate-notes --notes "Windows x64 development build. Includes Sanctuary $SANCTUARY. Gameplay is still in development."
+            --generate-notes --notes "Windows x64 build with the D3Sanctuary $RELEASE server, built from [its source](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/tree/$SANCTUARY). To play, also get the [D3Sanctuary $RELEASE package](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/releases/tag/$RELEASE). It holds no game files. Gameplay is still in development."

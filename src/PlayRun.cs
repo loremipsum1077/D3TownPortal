@@ -97,11 +97,12 @@ public static class PlayRun
     }
 
     // Writes play.json. Keeps any keys a developer added by hand, such as Python.
-    public static void WriteConfig(string instance, Config config)
+    // Joining a friend runs only the client, so the game data and Decomp may be empty.
+    public static void WriteConfig(string instance, Config config, bool joining = false)
     {
-        foreach (var (label, path) in new[] { ("Sanctuary checkout", config.Checkout), ("PC client", config.Client),
-                     ("Switch game data", config.GameData), ("NSDiablo3Decomp checkout", config.Decomp) })
-            if (path == "" || !Path.IsPathFullyQualified(path))
+        foreach (var (label, path, optional) in new[] { ("D3Sanctuary", config.Checkout, false), ("PC client", config.Client, false),
+                     ("Switch game data", config.GameData, joining), ("NSDiablo3Decomp checkout", config.Decomp, joining) })
+            if (path == "" ? !optional : !Path.IsPathFullyQualified(path))
                 throw new InvalidDataException($"Choose the {label} folder first.");
         var values = new Dictionary<string, object>();
         var file = Path.Combine(instance, ConfigFile);
@@ -115,8 +116,8 @@ public static class PlayRun
         values["Schema"] = 1;
         values["Checkout"] = Slashes(config.Checkout);
         values["Client"] = Slashes(config.Client);
-        values["GameData"] = Slashes(config.GameData);
-        values["Decomp"] = Slashes(config.Decomp);
+        if (config.GameData != "") values["GameData"] = Slashes(config.GameData);
+        if (config.Decomp != "") values["Decomp"] = Slashes(config.Decomp);
         Directory.CreateDirectory(instance);
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -164,7 +165,7 @@ public static class PlayRun
         "client_unsupported" => "This PC client build is not supported. Play needs Windows build 2.8.0.99920.",
         "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
         "decomp_missing" => "The NSDiablo3Decomp checkout was not found. Check the folder below.",
-        "program_missing" => $"A program is missing: {service ?? "unknown"}. Build the game server and launcher in your checkout first.",
+        "program_missing" => $"A program is missing: {service ?? "unknown"}. Run Build-GameServer.cmd in the D3Sanctuary folder first, or choose the right folder below.",
         "tables_failed" => "Making the message tables failed. Open Logs for details.",
         "port_in_use" => $"Another program uses the {Program(service ?? "")} port. Close it and start again.",
         "service_failed" => $"The {Program(service ?? "")} stopped unexpectedly. Open Logs for details.",
