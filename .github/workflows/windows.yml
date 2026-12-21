@@ -42,7 +42,7 @@ jobs:
           if (!$env:SANCTUARY) {
             # Test ordinary pushes against the reviewed native build. Release tags
             # still require the repository owner to set an explicit pin above.
-            $env:SANCTUARY = '65535dbf9ccbbb1930c2126199c56de91998412e'
+            $env:SANCTUARY = 'ebc93e09f4c02da5a734ada625a6fde427944301'
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "sanctuary=$env:SANCTUARY" >> $env:GITHUB_OUTPUT
