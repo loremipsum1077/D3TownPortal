@@ -1576,8 +1576,10 @@ try
     var packZip = PathOf("versions.zip");
     // Snapshots made within one clock tick share a write time, so find this one by name, not position.
     versionTest.ExportBackup(versionTest.Backups().Single(b => b.Reason == "Before portable pack test"), packZip, true, token);
+    var beforeImport = versionTest.Backups().Select(b => b.File).ToHashSet();
     versionTest.ImportBackup(packZip, token);
-    var portablePlan = versionTest.Backups().Select(versionTest.BackupPlan).First(x => x.Packs != starting.Packs && x.Packs != initial.Packs);
+    // Pick the snapshot the import created, not whichever automatic backup happens to sort first.
+    var portablePlan = versionTest.BackupPlan(versionTest.Backups().Single(b => !beforeImport.Contains(b.File)));
     Expect(Setup.PackList(portablePlan) == Setup.PackList(starting), "portable backup retains versions and requirements");
     var originalOrder = Catalog.Discover(starting).Select(l => l.Pack.Name).ToArray();
     var originalVersions = PackVersion.Read(starting, Catalog.Discover(starting));

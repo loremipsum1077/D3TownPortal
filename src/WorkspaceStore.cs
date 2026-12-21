@@ -10,7 +10,8 @@ public record WorkspaceExport(int Schema, string Name, string Pc, DataConfig Sou
 public sealed partial class Setup
 {
     record DirectoryIndex(int Schema, string Active, WorkspaceInfo[] Entries);
-    record SnapshotFile(int Schema, string Workspace, string Reason, Plan Settings, string Description = "", bool? Automatic = null);
+    record SnapshotFile(int Schema, string Workspace, string Reason, Plan Settings, string Description = "", bool? Automatic = null,
+        DateTime? Created = null);
     DirectoryIndex? directory;
     string IndexPath => Path.Combine(Home, "workspaces-v1.json");
     string InstanceOf(string id) => Path.Combine(Home, "instances", id);
@@ -186,7 +187,7 @@ public sealed partial class Setup
     void Snapshot(Plan plan, string reason, string description = "", bool automatic = true)
     {
         var file = Path.Combine(BackupFolder, Guid.NewGuid().ToString("N") + ".json");
-        Atomic(file, JsonSerializer.Serialize(new SnapshotFile(1, Current.Id, reason, plan, description, automatic), Json));
+        Atomic(file, JsonSerializer.Serialize(new SnapshotFile(1, Current.Id, reason, plan, description, automatic, DateTime.UtcNow), Json));
         if (automatic)
         {
             try { TrimHistory(file); }
@@ -221,10 +222,13 @@ public sealed partial class Setup
         return Directory.EnumerateFiles(BackupFolder, "*.json").Select(file =>
         {
             var name = Path.GetFileName(file);
+            // File write times have a coarse resolution, so snapshots taken in quick
+            // succession can tie. Prefer the precise time recorded in the snapshot.
             var created = File.GetLastWriteTime(file);
             try
             {
                 var saved = ReadSnapshot(file);
+                if (saved.Created is DateTime recorded) created = recorded.ToLocalTime();
                 var s = saved.Settings;
                 var source = s.Platform == "None" ? "No console data" : s.Platform;
                 var packs = s.Packs == "" ? "No packs" : s.PackOrder.Length == 0
@@ -236,7 +240,7 @@ public sealed partial class Setup
             {
                 return new BackupInfo(name, created, "Unreadable backup", "Choose another backup to restore.", false, "", new FileInfo(file).Length);
             }
-        }).OrderByDescending(b => b.Created).ToArray();
+        }).OrderByDescending(b => b.Created).ThenBy(b => b.File, StringComparer.Ordinal).ToArray();
     }
 
     public void Restore(BackupInfo backup)
