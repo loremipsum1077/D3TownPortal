@@ -236,8 +236,12 @@ public sealed partial class MainWindow
                 body.Children.Add(Text("No heroes yet. Create one on the character screen after you press Play.", 14, Muted));
             foreach (var account in accounts)
             {
-                body.Children.Add(GridOf("*,Auto", Text(account.Name, 17, Ivory, true),
-                    Text(account.Heroes.Length == 1 ? "1 hero" : $"{account.Heroes.Length} heroes", 13, Muted)));
+                var count = account.Heroes.Length == 1 ? "1 hero" : $"{account.Heroes.Length} heroes";
+                body.Children.Add(GridOf("*,Auto", Stack(2, Text(account.Name, 17, Ivory, true),
+                        Text($"{count}  ·  {(account.HasPassword ? "Password set" : "No password")}", 13, Muted)),
+                    Row(6, Button("Rename", () => AccountForm("rename", account)),
+                        Button("Password", () => AccountForm("password", account)),
+                        Button("Delete", () => AccountForm("delete", account)))));
                 foreach (var hero in account.Heroes)
                 {
                     var tags = string.Join("  ·  ", new[] { $"Level {hero.Level}", PlayRun.ClassLabel(hero.Class),
@@ -249,7 +253,64 @@ public sealed partial class MainWindow
                     body.Children.Add(row);
                 }
             }
-            Footer(Button("Backups", () => Navigate(Section.Backups)), Button("Refresh", () => Navigate(Section.Accounts), true));
+            body.Children.Add(Text("Friends who join your games sign in on the game's login page with their account name and password. " +
+                "Playing alone, an empty or new name uses the first account.", 13, Muted));
+            Footer(Row(6, Button("Backups", () => Navigate(Section.Backups)), Button("Refresh", () => Navigate(Section.Accounts))),
+                Button("New account", () => AccountForm("create", null), true));
         });
+    }
+
+    // One form for each account change: create, rename, password and delete.
+    void AccountForm(string action, PlayRun.Account? account)
+    {
+        body.Children.Clear();
+        message.Text = "";
+        scroll.Offset = default;
+        var who = account?.Name ?? "";
+        var (title, description) = action switch
+        {
+            "create" => ("New account", "Each friend who plays with you needs an account. Choose a password so only they can use it."),
+            "rename" => ($"Rename {who}", "The heroes stay with the account."),
+            "password" => ($"Password for {who}", "Leave both boxes empty to remove the password."),
+            _ => ($"Delete {who}", account!.Heroes.Length == 0 ? "This account has no heroes."
+                : $"This also deletes its {(account.Heroes.Length == 1 ? "hero" : $"{account.Heroes.Length} heroes")}: " +
+                  string.Join(", ", account.Heroes.Select(h => h.Name)) + ". Make a backup first if you may want them back.")
+        };
+        Heading("Accounts", title, description);
+        TextBox? name = null, secret = null, again = null;
+        TextBox Field(string label, string text, bool hidden)
+        {
+            var box = new TextBox { Text = text, PlaceholderText = label, MinHeight = 40, MaxLength = hidden ? 128 : 32 };
+            if (hidden) box.PasswordChar = '•';
+            Avalonia.Automation.AutomationProperties.SetName(box, label);
+            body.Children.Add(Stack(7, Text(label, 14, Ivory, true), box));
+            return box;
+        }
+        if (action is "create" or "rename") name = Field("Account name", action == "rename" ? who : "", false);
+        if (action is "create" or "password")
+        {
+            secret = Field(action == "create" ? "Password (optional)" : "New password", "", true);
+            again = Field("Repeat the password", "", true);
+        }
+        Footer(Button("Cancel", () => Navigate(Section.Accounts)), Button(action switch
+        {
+            "create" => "Create account", "rename" => "Save name", "password" => "Save password", _ => "Delete account"
+        }, () =>
+        {
+            var password = secret?.Text ?? "";
+            if (secret != null && password != (again?.Text ?? ""))
+            {
+                message.Text = "The passwords do not match.";
+                return;
+            }
+            var target = action == "create" ? (name?.Text ?? "").Trim() : who;
+            var newName = action == "rename" ? (name?.Text ?? "").Trim() : null;
+            Run(Operation.AccountChange, "Saving the account…", async token =>
+            {
+                setup.CheckExecutable(plan);
+                await Processes.Account(plan.Installed, setup.Instance, action, target, token, newName,
+                    secret != null ? password : null);
+            }, () => Navigate(Section.Accounts));
+        }, true));
     }
 }

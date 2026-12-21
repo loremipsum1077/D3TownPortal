@@ -19,7 +19,7 @@ public static class PlayRun
     public sealed record Hero(long Id, string Name, string Class, long Level, bool Hardcore, bool Seasonal,
         DateTimeOffset? LastPlayed);
 
-    public sealed record Account(long Id, string Name, Hero[] Heroes);
+    public sealed record Account(long Id, string Name, Hero[] Heroes, bool HasPassword = false);
 
     // The unmodified client inside the PC client folder that Setup checked.
     public static string ClientExe(string pc) => Path.Combine(pc, "x64", "Diablo III64.exe");
@@ -133,7 +133,8 @@ public static class PlayRun
                 throw new InvalidDataException(Explain(root.GetProperty("code").GetString() ?? "", null));
             return root.GetProperty("accounts").EnumerateArray().Select(account => new Account(
                 account.GetProperty("id").GetInt64(), account.GetProperty("name").GetString() ?? "",
-                account.GetProperty("heroes").EnumerateArray().Select(hero => new Hero(
+                HasPassword: account.TryGetProperty("hasPassword", out var locked) && locked.ValueKind == JsonValueKind.True,
+                Heroes: account.GetProperty("heroes").EnumerateArray().Select(hero => new Hero(
                     hero.GetProperty("id").GetInt64(), hero.GetProperty("name").GetString() ?? "",
                     hero.GetProperty("class").GetString() ?? "", hero.GetProperty("level").GetInt64(),
                     hero.GetProperty("hardcore").GetBoolean(), hero.GetProperty("seasonal").GetBoolean(),
@@ -145,6 +146,40 @@ public static class PlayRun
         {
             throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that can list heroes.");
         }
+    }
+
+    // The result of `d3sanctuary account ...`: the code on success, or an
+    // exception with words for the person.
+    public static string ParseAccountChange(string output)
+    {
+        string code;
+        bool ok;
+        try
+        {
+            using var doc = JsonDocument.Parse(output);
+            var root = doc.RootElement;
+            if (root.GetProperty("schema").GetInt32() != 1 || root.GetProperty("command").GetString() != "account")
+                throw new JsonException();
+            code = root.GetProperty("code").GetString() ?? "";
+            ok = root.GetProperty("ok").GetBoolean();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            throw new InvalidDataException("Incompatible response. Choose a D3Sanctuary build that can change accounts.");
+        }
+        if (ok && code is "account_created" or "password_set" or "password_removed" or "account_renamed" or "account_deleted")
+            return code;
+        throw new InvalidDataException(code switch
+        {
+            "invalid_name" => "Use 1 to 32 characters for the name, with no spaces at the start or end.",
+            "invalid_password" => "Use 4 to 128 characters for the password.",
+            "account_exists" => "An account with that name already exists.",
+            "account_missing" => "That account no longer exists. Refresh the page.",
+            "saves_in_use" => "Stop play before you delete an account.",
+            "setup_required" => "Finish setup for this workspace first.",
+            "invalid_arguments" => "This D3Sanctuary build cannot change accounts. Upgrade the server first.",
+            _ => $"Sanctuary reported {code}. Check the installation and retry."
+        });
     }
 
     public static string ClassLabel(string name) => name switch

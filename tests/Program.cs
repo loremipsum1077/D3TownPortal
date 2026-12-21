@@ -95,6 +95,15 @@ try
             && PlayRun.ClassLabel(accounts[0].Heroes[0].Class) == "Demon Hunter", "heroes listed");
         Fails(() => PlayRun.ParseHeroes("{\"schema\":1,\"command\":\"heroes\",\"ok\":false,\"code\":\"setup_required\"}"),
             "heroes failure");
+        Expect(!accounts[0].HasPassword && PlayRun.ParseHeroes("{\"schema\":1,\"command\":\"heroes\",\"ok\":true," +
+            "\"code\":\"heroes_listed\",\"accounts\":[{\"id\":2,\"name\":\"Bryn\",\"hasPassword\":true,\"heroes\":[]}]}")
+            is [{ Name: "Bryn", HasPassword: true }], "account password flag");
+        Expect(PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"account\",\"ok\":true,\"code\":\"account_created\",\"accountId\":2}")
+            == "account_created", "account created");
+        Fails(() => PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"account\",\"ok\":false,\"code\":\"account_exists\"}"),
+            "account exists refused");
+        Fails(() => PlayRun.ParseAccountChange("{\"schema\":1,\"command\":\"heroes\",\"ok\":true,\"code\":\"account_created\"}"),
+            "account rejects other commands");
 
         var instance = PathOf("play instance");
         Directory.CreateDirectory(instance);

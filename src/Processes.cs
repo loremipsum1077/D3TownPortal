@@ -10,23 +10,29 @@ public sealed class ServerFailure(Cause cause, string message) : IOException(mes
 
 public static class Processes
 {
-    public static Process Start(string exe, IEnumerable<string> args)
+    public static Process Start(string exe, IEnumerable<string> args, bool input = false)
     {
         var start = new ProcessStartInfo(exe)
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true,
-            RedirectStandardError = true, WorkingDirectory = Path.GetDirectoryName(exe)!
+            RedirectStandardError = true, RedirectStandardInput = input, WorkingDirectory = Path.GetDirectoryName(exe)!
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
         return Process.Start(start) ?? throw new IOException("Could not start the selected tool.");
     }
 
     static async Task<(int Exit, string Output, string Error)> Run(
-        string exe, string[] args, int seconds, CancellationToken token)
+        string exe, string[] args, int seconds, CancellationToken token, string? input = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
-        using var child = Start(exe, args);
+        using var child = Start(exe, args, input != null);
+        if (input != null)
+        {
+            // Secrets go over standard input, never the command line.
+            await child.StandardInput.WriteLineAsync(input);
+            child.StandardInput.Close();
+        }
         var output = child.StandardOutput.ReadToEndAsync();
         var errors = child.StandardError.ReadToEndAsync();
         try { await child.WaitForExitAsync(timeout.Token); }
@@ -120,6 +126,21 @@ public static class Processes
     {
         var result = await Run(path, ["heroes", "--data-dir", instance, "--json"], 30, token);
         return PlayRun.ParseHeroes(result.Output);
+    }
+
+    // Creates, renames or deletes an account or changes its password. A password
+    // is passed over standard input; an empty one with "password" removes it.
+    public static async Task<string> Account(string path, string instance, string action, string name,
+        CancellationToken token, string? newName = null, string? password = null)
+    {
+        var args = new List<string> { "account", action, "--name", name, "--data-dir", instance, "--json" };
+        if (newName != null) args.AddRange(["--new-name", newName]);
+        // "password" always reads a line; an empty line removes the password.
+        if (action == "password") password ??= "";
+        if (action == "password" || !string.IsNullOrEmpty(password)) args.Add("--password-stdin");
+        else password = null;
+        var result = await Run(path, [.. args], 60, token, password);
+        return PlayRun.ParseAccountChange(result.Output);
     }
 
     // Returns the zip's file name below bugreports.
