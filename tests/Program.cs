@@ -947,6 +947,18 @@ try
     Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
     Expect(HasText("No game data selected") && Find("Add packs") != null, "optional data guidance");
     Capture("dashboard");
+    RadioButton Player(string name) => window.GetVisualDescendants().OfType<RadioButton>()
+        .Single(b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith(name) == true);
+    Click("Play");
+    Expect(Player("Just me").IsChecked == true && Find("Change") != null, "play page starts with one player");
+    Player("Join").IsChecked = true;
+    Pump();
+    Expect(Player("Join").IsChecked == true && Player("Just me").IsChecked == false && HasText("Host address"),
+        "choosing players redraws the play page");
+    Player("Just me").IsChecked = true;
+    Pump();
+    Expect(!HasText("Host address"), "playing alone needs no address");
+    Capture("play");
     void Workspaces()
     {
         window.GetVisualDescendants().OfType<Button>().Single(b =>

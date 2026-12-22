@@ -16,9 +16,9 @@ public sealed partial class MainWindow
     {
         var edit = Button(valid ? "Edit" : "Fix", () => ShowPage(page));
         edit.IsEnabled = child == null;
-        body.Children.Add(Panel(GridOf("30,*,Auto", Text(valid ? "✓" : "!", 19, valid ? Gold : Fire, true),
+        body.Children.Add(Panel(GridOf("30,*,Auto", Text(valid ? "✓" : "!", 19, valid ? Good : Danger, true),
             new Border { Padding = new Thickness(0, 0, 12, 0), Child = Stack(4,
-                Text(title, 15, Ivory, true), Text(detail, 13, valid ? Muted : Amber)) }, edit)));
+                Text(title, 15, Bright, true), Text(detail, 13, valid ? Muted : Warning)) }, edit)));
     }
 
     bool Checklist()

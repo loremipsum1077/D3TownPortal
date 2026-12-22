@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         var toggle = new ToggleSwitch
         {
             IsChecked = plan.Advanced, OnContent = "Advanced mode", OffContent = "Advanced mode",
-            FontSize = 13, Foreground = Ink(Ivory)
+            FontSize = 13, Foreground = Ink(Bright)
         };
         Avalonia.Automation.AutomationProperties.SetName(toggle, "Advanced mode");
         toggle.IsCheckedChanged += (_, _) =>
@@ -62,36 +62,32 @@ public sealed partial class MainWindow
 
     void WorkspaceNavigation()
     {
-        void Link(Section page, string label)
+        void PageLink(Section page, string label)
         {
             var active = section == page;
             var link = Button(label, () => { if (page == Section.Settings) OpenSettings(); else Navigate(page); });
             Avalonia.Automation.AutomationProperties.SetName(link, label + (active ? ", current page" : ""));
             link.HorizontalAlignment = HorizontalAlignment.Stretch;
             link.HorizontalContentAlignment = HorizontalAlignment.Left;
-            link.Background = active ? Shade("#571811", Rail, true) : Ink(Rail);
-            link.Foreground = Ink(active ? Ivory : Muted);
-            link.BorderThickness = new Thickness(2, 0, 0, 0);
-            link.BorderBrush = Ink(active ? Fire : Rail);
-            link.CornerRadius = new CornerRadius(0);
-            link.FontSize = 15;
-            link.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
+            Place(link, active);
             rail.Children.Add(link);
         }
-        Link(Section.Home, "Home");
-        Link(Section.Play, "Play");
-        Link(Section.Accounts, "Accounts");
-        Link(Section.Events, "Seasons & events");
-        Link(Section.Rules, "Server rules");
-        Link(Section.Logs, "Logs");
-        Link(Section.Setup, "Setup");
-        Link(Section.Sources, "Data Sources");
-        Link(Section.Packs, "Data Packs");
-        Link(Section.Coverage, "Data Coverage");
-        Link(Section.Backups, "Backups");
-        Link(Section.Diagnostics, "Diagnostics");
-        if (plan.Advanced) Link(Section.Developer, "Developer tools");
-        Link(Section.Settings, "Settings");
+        PageLink(Section.Home, "Home");
+        PageLink(Section.Play, "Play");
+        PageLink(Section.Accounts, "Accounts");
+        PageLink(Section.Events, "Seasons & events");
+        PageLink(Section.Rules, "Server rules");
+        PageLink(Section.Logs, "Logs");
+        // Playing above, what it runs on below.
+        rail.Children.Add(new Border { Height = 1, Background = Ink(Line), Margin = new Thickness(14, 8) });
+        PageLink(Section.Setup, "Setup");
+        PageLink(Section.Sources, "Data Sources");
+        PageLink(Section.Packs, "Data Packs");
+        PageLink(Section.Coverage, "Data Coverage");
+        PageLink(Section.Backups, "Backups");
+        PageLink(Section.Diagnostics, "Diagnostics");
+        if (plan.Advanced) PageLink(Section.Developer, "Developer tools");
+        PageLink(Section.Settings, "Settings");
     }
 
     void DrawSection()
@@ -136,15 +132,15 @@ public sealed partial class MainWindow
     {
         var skipped = item.State == RequirementState.Skipped;
         var blocked = item.State == RequirementState.Blocked;
-        var color = item.Passed ? Gold : skipped || blocked ? Muted : Amber;
+        var color = item.Passed ? Good : skipped || blocked ? Muted : Warning;
         var symbol = item.Passed ? "✓" : skipped || blocked ? "–" : "!";
         var button = Button(label ?? (item.Passed ? "Manage" : skipped ? "Add" : blocked ? "Setup" : "Fix"), action);
         button.Width = 98;
         button.Padding = new Thickness(10, 6);
         var row = Panel(GridOf("30,*,Auto", Text(symbol, 18, color, true),
             new Border { Padding = new Thickness(0, 0, 12, 0),
-                Child = Stack(3, Text(item.Name, 15, Ivory, true), Text(item.Detail, 13,
-                    item.State is RequirementState.Missing or RequirementState.Unconfigured ? Amber : Muted)) }, button));
+                Child = Stack(3, Text(item.Name, 15, Bright, true), Text(item.Detail, 13,
+                    item.State is RequirementState.Missing or RequirementState.Unconfigured ? Warning : Muted)) }, button));
         row.Padding = new Thickness(16, 6);
         body.Children.Add(row);
     }
@@ -157,13 +153,13 @@ public sealed partial class MainWindow
             : "Finish the required steps below to restore your local workspace.");
         if (upgradeNotice != null)
         {
-            body.Children.Add(Text(upgradeNotice, 14, Gold, true));
+            body.Children.Add(Text(upgradeNotice, 14, Good, true));
             upgradeNotice = null;
         }
         UpgradeOffer(checks.Running || child != null, ready || plan.ToolDigest == "");
         DefinitionDashboard(checks);
-        body.Children.Add(GridOf("*,Auto", Text("Requirements", 17, Ivory, true),
-            Text($"{checks.ReadyCount} of 2 ready", 14, ready ? Gold : Amber, true)));
+        body.Children.Add(GridOf("*,Auto", Text("Requirements", 17, Bright, true),
+            Text($"{checks.ReadyCount} of 2 ready", 14, ready ? Good : Warning, true)));
         StatusRow(checks.Server, () => Navigate(Section.Setup), plan.Detached ? "Reinstall" : null);
         if (checks.Instance.State == RequirementState.Unconfigured)
             StatusRow(checks.Instance, () => Run(Operation.Restore, "Restoring the local instance…", async token =>
@@ -180,8 +176,8 @@ public sealed partial class MainWindow
             0 => "Not required for setup", 1 => "1 source needs attention",
             _ => $"{checks.SourceErrors} sources need attention"
         };
-        body.Children.Add(GridOf("*,Auto", Text("Optional data", 17, Ivory, true),
-            Text(summary, 13, checks.SourceErrors == 0 ? Muted : Amber)));
+        body.Children.Add(GridOf("*,Auto", Text("Optional data", 17, Bright, true),
+            Text(summary, 13, checks.SourceErrors == 0 ? Muted : Warning)));
         StatusRow(checks.Client, () => Navigate(Section.Sources));
         StatusRow(checks.ConsoleData, () => Navigate(Section.Sources, true));
         StatusRow(checks.Packs, () => Navigate(Section.Packs));
@@ -202,9 +198,9 @@ public sealed partial class MainWindow
                 RequirementState.Ready => "Passed", RequirementState.Missing => "Check failed",
                 RequirementState.Blocked => "Blocked", RequirementState.Unconfigured => "Setup needed", _ => "Skipped"
             };
-            body.Children.Add(Stack(4, GridOf("*,Auto", Text(item.Name, 15, Ivory, true),
-                Text(label, 14, item.Passed ? Gold : item.State == RequirementState.Skipped ? Muted : Amber, true)),
-                Text(item.Detail, 14, Muted), new Border { Height = 1, Background = Ink("#413227") }));
+            body.Children.Add(Stack(4, GridOf("*,Auto", Text(item.Name, 15, Bright, true),
+                Text(label, 14, item.Passed ? Good : item.State == RequirementState.Skipped ? Muted : Warning, true)),
+                Text(item.Detail, 14, Muted), new Border { Height = 1, Background = Ink(Line) }));
         }
         if (checks.Server.Passed && checks.ConsoleData.State != RequirementState.Missing && checks.Packs.State != RequirementState.Missing &&
             (checks.ConsoleData.Passed || checks.Packs.Passed))
@@ -212,7 +208,7 @@ public sealed partial class MainWindow
             var key = new TextBox { PlaceholderText = "Optional record key, e.g. sno.25/10 or behavior/patrol" };
             Avalonia.Automation.AutomationProperties.SetName(key, "Optional record key");
             var result = Text("Check saved sources. Changes take effect on the next server start.", 13, Muted);
-            body.Children.Add(Panel(Stack(7, Text("Sanctuary data provider", 15, Ivory, true),
+            body.Children.Add(Panel(Stack(7, Text("Sanctuary data provider", 15, Bright, true),
                 GridOf("*,10,Auto", key, new Border(), Button("Check data", () =>
                 {
                     var record = key.Text?.Trim() ?? "";
@@ -245,17 +241,17 @@ public sealed partial class MainWindow
     void DeveloperTools(Requirements checks)
     {
         Heading("Advanced mode", "Developer tools", "Starting the test server loads saved data sources. Marker and walk tests use synthetic data.");
-        body.Children.Add(Panel(Stack(7, Text(checks.Instance.Detail, 16, Ivory, true), Text(plan.Installed, 14, Muted))));
-        if (playing) body.Children.Add(Text("Play is running. Stop it on the Play page first.", 14, Amber));
+        body.Children.Add(Panel(Stack(7, Text(checks.Instance.Detail, 16, Bright, true), Text(plan.Installed, 14, Muted))));
+        if (playing) body.Children.Add(Text("Play is running. Stop it on the Play page first.", 14, Warning));
         else if (checks.ReadyCount == 2)
         {
             var running = checks.Running || child != null;
-            if (activeSources != null) body.Children.Add(Text(activeSources, 14, Gold, true));
+            if (activeSources != null) body.Children.Add(Text(activeSources, 14, Bright, true));
             body.Children.Add(Button(running ? "Stop synthetic" : "Start synthetic", () =>
                 Run(running ? Operation.SanctuaryStop : Operation.SanctuaryStart, "Updating instance…", running ? Stop : Start, () => Navigate(Section.Developer)), true));
             body.Children.Add(Row(8, Button("Marker test", () => Simulate(false)), Button("Walk test", () => Simulate(true))));
         }
-        else body.Children.Add(Text(checks.Server.Detail, 14, Amber));
+        else body.Children.Add(Text(checks.Server.Detail, 14, Warning));
         Footer(Button("Open setup", () => Navigate(Section.Setup)), Button("Recheck", () => Navigate(Section.Developer)));
     }
 }

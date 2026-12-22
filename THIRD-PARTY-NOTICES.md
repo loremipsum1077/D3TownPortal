@@ -8,6 +8,7 @@ The source code in this repository is under the [MIT license](LICENSE). A releas
 | D3Sanctuary source and guarded launcher (`d3-local-launch.exe`, `loopback_guard.dll`, embedded and unpacked as separate programs) | GPL-3.0-or-later | The same D3Sanctuary commit. |
 | Avalonia (`Avalonia.Desktop`, `Avalonia.Themes.Fluent`) and its dependencies | MIT | [AvaloniaUI/Avalonia](https://github.com/AvaloniaUI/Avalonia) |
 | SkiaSharp and HarfBuzzSharp, used by Avalonia | MIT | [mono/SkiaSharp](https://github.com/mono/SkiaSharp) |
+| Figtree typeface | [SIL Open Font License 1.1](src/Assets/Fonts/OFL.txt) | [erikdkennedy/figtree](https://github.com/erikdkennedy/figtree) |
 | .NET runtime | MIT | [dotnet/runtime](https://github.com/dotnet/runtime) |
 
 The D3Sanctuary server is embedded as its own executable and runs as a separate process. TownPortal talks to it only through its command line and output. Anyone who passes on a released `D3TownPortal.exe` passes on that server too, and must offer its source under GPL-3.0-or-later, for example by linking the D3Sanctuary commit it was built from.

@@ -62,7 +62,7 @@ public sealed partial class MainWindow
             if (choices.Length == 0) body.Children.Add(Text("No earlier pack selections in Backups.", 15, Muted));
             foreach (var backup in choices)
                 body.Children.Add(Panel(GridOf("*,Auto", Stack(5,
-                    Text($"{backup.Created:g}   ·   {backup.Reason}", 15, Gold), Text(backup.Summary, 14, Muted)),
+                    Text($"{backup.Created:g}   ·   {backup.Reason}", 15, Bright), Text(backup.Summary, 14, Muted)),
                     Button("Review packs", () => ReviewPacks(backup)))));
             Footer(Button("My Packs", () => Navigate(Section.Packs)), new Border());
         });
@@ -79,7 +79,7 @@ public sealed partial class MainWindow
             body.Children.Clear();
             scroll.Offset = default;
             Heading("Pack rollback", "Restore these packs?", "These packs will replace the whole current selection. TownPortal saves an undo point first.");
-            body.Children.Add(Panel(Stack(8, Text($"{backup.Created:g}   ·   {backup.Reason}", 15, Gold), Text(list))));
+            body.Children.Add(Panel(Stack(8, Text($"{backup.Created:g}   ·   {backup.Reason}", 15, Bright), Text(list))));
             Footer(Button("Back", PackHistory), Button("Restore packs", () =>
                 Run(Operation.Restore, "Restoring packs…", token => Task.Run(() => setup.RollbackPacks(backup, list, token), token),
                     () =>

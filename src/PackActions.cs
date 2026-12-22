@@ -42,20 +42,20 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { setup.Log.Fail(Operation.PackImport, ex); message.Text = ex.Message; }
         }, true);
-        var target = Panel(GridOf("*,12,Auto", Stack(3, Text("Drop JSON or ZIP packs here", 15, Ivory, true),
+        var target = Panel(GridOf("*,12,Auto", Stack(3, Text("Drop JSON or ZIP packs here", 15, Bright, true),
             Text("Review changes before installing.", 13, Muted)), new Border(), pick));
         target.Padding = new Thickness(14, 10);
         DragDrop.SetAllowDrop(target, true);
         DragDrop.AddDragOverHandler(target, (_, e) =>
         {
             e.DragEffects = e.DataTransfer.TryGetFiles()?.Any() == true ? DragDropEffects.Copy : DragDropEffects.None;
-            target.BorderBrush = Ink(UiGold);
+            target.BorderBrush = Ink(Accent);
             e.Handled = true;
         });
-        DragDrop.AddDragLeaveHandler(target, (_, _) => target.BorderBrush = Ink(Bronze));
+        DragDrop.AddDragLeaveHandler(target, (_, _) => target.BorderBrush = Ink(CardEdge));
         DragDrop.AddDropHandler(target, (_, e) =>
         {
-            target.BorderBrush = Ink(Bronze);
+            target.BorderBrush = Ink(CardEdge);
             e.Handled = true;
             e.DragEffects = DragDropEffects.Copy;
             try { Import(e.DataTransfer.TryGetFiles() ?? []); }
@@ -102,13 +102,13 @@ public sealed partial class MainWindow
             if (found.Length == 0) records.Children.Add(Text("No matching conflicts.", 14, Muted));
             foreach (var (key, providers) in found.Skip(page * size).Take(size))
             {
-                var rows = Stack(7, Text(key, 15, Gold, true));
+                var rows = Stack(7, Text(key, 15, Bright, true));
                 var winner = providers[0].Owner;
                 var first = positions[winner];
                 foreach (var entry in providers)
                 {
                     var value = entry.Preview.Length > 120 ? entry.Preview[..120] + "…" : entry.Preview;
-                    Control action = Text("Winner", 14, Gold, true);
+                    Control action = Text("Winner", 14, Good, true);
                     if (entry.Owner != winner)
                     {
                         var from = positions[entry.Owner];
@@ -124,7 +124,7 @@ public sealed partial class MainWindow
                         });
                         Avalonia.Automation.AutomationProperties.SetName(action, $"Prefer {entry.Owner} for {key}, changes {affected} records");
                     }
-                    rows.Children.Add(GridOf("*,12,Auto", Stack(3, Text(entry.Owner, 14, Ivory, true),
+                    rows.Children.Add(GridOf("*,12,Auto", Stack(3, Text(entry.Owner, 14, Bright, true),
                         Text(value, 13, Muted)), new Border(), action));
                 }
                 records.Children.Add(Panel(rows));

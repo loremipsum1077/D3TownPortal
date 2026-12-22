@@ -9,7 +9,7 @@ public sealed partial class MainWindow
     string searchFolder = "";
     bool standardPc = true;
 
-    Button FindGames() => Button("Find games…", DiscoverGames, true);
+    Button FindGames() => Button("Find games…", DiscoverGames);
 
     void DiscoverGames()
     {
@@ -71,7 +71,7 @@ public sealed partial class MainWindow
             if (report.Limited) overview.Text += "\nScan limit reached. Choose a smaller folder to search further.";
             use.IsEnabled = pc != null || console != null;
             if (report.Games.Length == 0)
-                results.Children.Add(Text("No installations found. Try a folder containing the PC game or an unpacked Switch or PS4 game.", 14, Amber));
+                results.Children.Add(Text("No installations found. Try a folder containing the PC game or an unpacked Switch or PS4 game.", 14, Warning));
             string Display(string folder)
             {
                 var relative = Path.GetRelativePath(path, folder);
@@ -81,16 +81,16 @@ public sealed partial class MainWindow
             foreach (var game in report.Games)
             {
                 if (available.Length > extra && game == available[extra])
-                    results.Children.Add(Text("Other installations", 16, Gold, true));
+                    results.Children.Add(Text("Other installations", 16, Bright, true));
                 if (game == report.Games.ElementAtOrDefault(available.Length))
-                    results.Children.Add(Text("Needs attention", 16, Amber, true));
+                    results.Children.Add(Text("Needs attention", 16, Warning, true));
                 var selected = game == pc || game == console;
                 var current = game.Pc ? GameDiscovery.Same(initial.Pc, game.Folder) :
                     initial.Platform == game.Platform && GameDiscovery.Same(initial.Base, game.Folder)
                     && GameDiscovery.Same(initial.Update, game.Update);
                 var label = game.Platform + (current ? "  ·  Current" : "");
-                var info = Stack(3, Text(label, 16, selected ? Gold : Ivory, true),
-                    Text(Display(game.Folder), 13, Muted), Text(game.Detail, 13, game.Ready ? Muted : Amber));
+                var info = Stack(3, Text(label, 16, Bright, true),
+                    Text(Display(game.Folder), 13, Muted), Text(game.Detail, 13, game.Ready ? Muted : Warning));
                 if (game.Update != "") info.Children.Add(Text("Update  ·  " + Display(game.Update), 13, Muted));
                 Control action = new Border();
                 if (game.Ready)
@@ -143,7 +143,7 @@ public sealed partial class MainWindow
         message.Text = "";
         Heading("Local setup", "Find games", "Choose up to one PC client and one console. Other saved choices stay unchanged.");
         Field("Games folder", path, value => { if (path != value) { path = value; Reset(); } }, picked: value => { path = value; Search(); });
-        var defaults = new CheckBox { Content = "Include standard Windows PC locations", IsChecked = standardPc, Foreground = Ink(Ivory) };
+        var defaults = new CheckBox { Content = "Include standard Windows PC locations", IsChecked = standardPc, Foreground = Ink(Bright) };
         defaults.IsCheckedChanged += (_, _) => { standardPc = defaults.IsChecked == true; Reset(); };
         body.Children.Add(GridOf("*,Auto", defaults, Button("Scan folder", Search)));
         body.Children.Add(overview);

@@ -14,11 +14,12 @@ public sealed partial class MainWindow
         var button = Button("", () => Navigate(Section.Workspaces));
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
-        button.Padding = new Thickness(10, 7);
+        button.Padding = new Thickness(14, 8);
         button.BorderThickness = new Thickness(1);
-        button.Content = GridOf("*,Auto", Stack(2, Text("WORKSPACE", 10, UiGold, true),
+        button.FontWeight = FontWeight.Normal;
+        button.Content = GridOf("*,Auto", Stack(2, Text("Workspace", 12, Muted),
             new TextBlock { Text = setup.Current.Name, TextTrimming = TextTrimming.CharacterEllipsis,
-                FontSize = 14, Foreground = Ink(Ivory) }), Text("⌄", 16, Gold));
+                FontSize = 14, Foreground = Ink(Bright) }), Arrow());
         ToolTip.SetTip(button, $"Manage workspaces · {setup.Current.Name}");
         Avalonia.Automation.AutomationProperties.SetName(button, "Manage workspaces");
         return button;
@@ -29,14 +30,14 @@ public sealed partial class MainWindow
         Heading("Local setup", "Workspaces",
             "Each workspace keeps its own settings, pack order and Sanctuary instance. Game files stay in place.");
         if (child != null)
-            body.Children.Add(Text("Stop the running instance in Developer tools before switching workspaces.", 14, Amber));
+            body.Children.Add(Text("Stop the running instance in Developer tools before switching workspaces.", 14, Warning));
         var current = setup.Current;
         var source = plan.Platform == "None" ? "No console data" : plan.Platform;
         var history = "Backups unavailable";
         try { int count = setup.BackupCount; history = count == 1 ? "1 backup" : $"{count} backups"; }
         catch (Exception e) { setup.Log.Fail(Operation.WorkspaceSettings, e); message.Text = e.Message; }
-        body.Children.Add(Panel(Stack(8, Text("OPEN WORKSPACE", 11, Gold, true),
-            Text(current.Name, 20, Ivory, true),
+        body.Children.Add(Panel(Stack(8, Text("Open workspace", 13, Muted),
+            Text(current.Name, 20, Bright, true),
             Text($"{plan.Mode} installation  ·  {source}  ·  {history}", 13, Muted),
             Row(6, Button("Rename", () => NameWorkspace(current)),
                 Button("Duplicate", () => NameWorkspace(copy: true)),
@@ -51,7 +52,7 @@ public sealed partial class MainWindow
             var open = Button("Open", () => ChangeWorkspace(() => setup.Switch(entry.Id)), true);
             open.IsEnabled = child == null;
             actions.Children.Add(open);
-            body.Children.Add(Panel(GridOf("*,10,Auto", Text(entry.Name, 16, Ivory, true), new Border(), actions)));
+            body.Children.Add(Panel(GridOf("*,10,Auto", Text(entry.Name, 16, Bright, true), new Border(), actions)));
         }
         var removed = setup.Workspaces.Where(w => w.Removed).ToArray();
         if (removed.Length > 0)
@@ -79,13 +80,13 @@ public sealed partial class MainWindow
         var input = new TextBox { Text = rename?.Name ?? import?.Name ?? (copy ? setup.Current.Name + " copy" : ""),
             MaxLength = 40, PlaceholderText = "Workspace name", MinHeight = 40 };
         Avalonia.Automation.AutomationProperties.SetName(input, "Workspace name");
-        body.Children.Add(Stack(7, Text("Workspace name", 14, Ivory, true), input));
+        body.Children.Add(Stack(7, Text("Workspace name", 14, Bright, true), input));
         if (rename == null)
             body.Children.Add(Text("Uses the current server installation. You can change it later under Setup.", 14, Muted));
         if (import != null)
         {
             var src = import.Sources;
-            var review = Stack(6, Text($"Console source  ·  {src.Platform}", 15, Gold, true));
+            var review = Stack(6, Text($"Console source  ·  {src.Platform}", 15, Bright, true));
             foreach (var (label, value) in new[] { ("PC", import.Pc), ("Game data", src.Base),
                 ("Update", src.Update), ("Index", src.ConsoleIndex), ("Packs", src.Packs) })
                 if (value.Length > 0) review.Children.Add(Text($"{label}  ·  {value}", 13, Muted));

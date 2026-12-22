@@ -14,8 +14,8 @@ public sealed partial class MainWindow
 
     Control PackTabs(bool browsing)
     {
-        var mine = Button("My Packs", () => { if (browsing) Navigate(Section.Packs); }, !browsing);
-        var browse = Button("Browse Packs", () => { if (!browsing) BrowsePacks(repositoryFolder); }, browsing);
+        var mine = Choice("My Packs", () => { if (browsing) Navigate(Section.Packs); }, !browsing);
+        var browse = Choice("Browse Packs", () => { if (!browsing) BrowsePacks(repositoryFolder); }, browsing);
         mine.IsTabStop = browsing;
         browse.IsTabStop = !browsing;
         var tabs = Row(6, mine, browse);
@@ -72,11 +72,11 @@ public sealed partial class MainWindow
         var page = 0;
         const int size = 10;
         var controls = Stack(10, GridOf("*,10,170", search, new Border(), category),
-            GridOf("*,Auto", Text(repository.Name, 15, Gold, true), count), results);
+            GridOf("*,Auto", Text(repository.Name, 15, Bright, true), count), results);
         var updates = repository.Packs.Where(p => repository.Newer(p, versions)).ToArray();
         if (updates.Length > 0)
             controls.Children.Insert(0, GridOf("*,Auto",
-                Text(updates.Length == 1 ? "1 update available" : $"{updates.Length} updates available", 15, Gold, true),
+                Text(updates.Length == 1 ? "1 update available" : $"{updates.Length} updates available", 15, Sky, true),
                 Button("Update all", () => Preview(updates), true)));
         body.Children.Add(controls);
 
@@ -112,24 +112,24 @@ public sealed partial class MainWindow
             controls.IsVisible = false;
             tabs.IsVisible = false;
             scroll.Offset = default;
-            var text = Stack(10, Text(pack.Title, 22, Ivory, true),
-                Text($"{pack.Category}   /   {pack.Author}   /   v{pack.Version}", 14, Gold),
+            var text = Stack(10, Text(pack.Title, 22, Bright, true),
+                Text($"{pack.Category}   /   {pack.Author}   /   v{pack.Version}", 14, Muted),
                 Text(pack.Description), Text($"Pack ID   ·   {pack.Id}", 14, Muted),
                 Text($"File   ·   {pack.File}", 14, Muted));
             var newer = repository.Newer(pack, versions);
             var problem = Blocked(pack);
             if (versions.TryGetValue(pack.Id, out var known))
-                text.Children.Add(Text($"Installed v{known.Version}   /   Catalog v{pack.Version}", 15, Gold, true));
-            if (pack.Changes != null) text.Children.Add(Text(pack.Changes, 14, Ivory));
+                text.Children.Add(Text($"Installed v{known.Version}   /   Catalog v{pack.Version}", 15, Bright, true));
+            if (pack.Changes != null) text.Children.Add(Text(pack.Changes, 14, Bright));
             foreach (var need in pack.Requires ?? [])
-                text.Children.Add(Text($"Requires {need.Id} v{need.Minimum} or later. Included automatically if needed.", 14, Gold));
-            if (problem != null) text.Children.Add(Text(problem, 15, Amber, true));
+                text.Children.Add(Text($"Requires {need.Id} v{need.Minimum} or later. Included automatically if needed.", 14, Muted));
+            if (problem != null) text.Children.Add(Text(problem, 15, Warning, true));
             else if (newer) text.Children.Add(Text("Review the update and any required packs together. Roll back from My Packs.", 14, Muted));
             else if (known?.Source == repository.Source)
                 text.Children.Add(Text("This version is installed. Review a replacement to reinstall it.", 14, Muted));
             else text.Children.Add(Text(present
                 ? "My Packs already has this ID. Installing replaces all matching copies in this workspace. The catalog version may differ from yours."
-                : "TownPortal checks the file against the local catalog and previews any shared records before installing.", 14, present ? Amber : Muted));
+                : "TownPortal checks the file against the local catalog and previews any shared records before installing.", 14, present ? Warning : Muted));
             var card = Panel(text);
             body.Children.Add(card);
             void Back()
@@ -145,11 +145,11 @@ public sealed partial class MainWindow
             {
                 var users = versions.Values.Where(v => v.Requires.Any(r => r.Id == pack.Id)).Select(v => v.Id).ToArray();
                 if (users.Length > 0)
-                    text.Children.Add(Text("Required by " + string.Join(", ", users) + ". Remove these packs first.", 14, Amber));
+                    text.Children.Add(Text("Required by " + string.Join(", ", users) + ". Remove these packs first.", 14, Warning));
                 else text.Children.Add(Button("Remove from workspace…", () =>
                 {
                     text.Children.Clear();
-                    text.Children.Add(Text($"Remove {pack.Title}?", 20, Gold, true));
+                    text.Children.Add(Text($"Remove {pack.Title}?", 20, Bright, true));
                     text.Children.Add(Text($"Remove all copies of {pack.Id} from this workspace and copy remaining packs into private storage. Original folders stay untouched. You can restore the selection in Backups."));
                     Footer(Button("Back to results", Back), Button("Confirm removal", () => Remove(pack), true));
                 }));
@@ -184,8 +184,8 @@ public sealed partial class MainWindow
                 if (pack.Receipt(repository.Source).Incompatible(plan.Version) != null) label += "  ·  Incompatible";
                 var details = Button("Details", () => Details(pack, present));
                 AutomationProperties.SetName(details, $"Details for {pack.Title}");
-                var info = Stack(4, Text(pack.Title, 17, Ivory, true),
-                    Text($"{label}   ·   {pack.Author}", 13, Gold), Text(pack.Summary, 14, Muted));
+                var info = Stack(4, Text(pack.Title, 17, Bright, true),
+                    Text($"{label}   ·   {pack.Author}", 13, Muted), Text(pack.Summary, 14, Muted));
                 var card = Panel(GridOf("*,12,Auto", info, new Border(), details));
                 card.Padding = new Thickness(16, 12);
                 results.Children.Add(card);

@@ -19,7 +19,7 @@ public sealed partial class MainWindow
             actions.Children.Add(Button("Uninstall…", () => InstallationAction(InstallAction.Uninstall)));
         }
         actions.IsEnabled = child == null;
-        var card = Stack(8, Text(title, 17, missing || plan.Detached ? Amber : Gold, true), Text(plan.Installed, 14, Muted));
+        var card = Stack(8, Text(title, 17, missing || plan.Detached ? Warning : Bright, true), Text(plan.Installed, 14, Muted));
         if (missing || plan.Detached)
             card.Children.Add(Text("Locate your previous copy or install a fresh one. Your workspace, packs and backups are still here.", 14));
         card.Children.Add(actions);
@@ -60,11 +60,11 @@ public sealed partial class MainWindow
                 "Confirm uninstall", Operation.ServerUninstall)
         };
         Heading(setup.Current.Name, title, description);
-        body.Children.Add(Panel(Stack(5, Text("Current location", 14, Gold, true), Text(plan.Installed, 14))));
+        body.Children.Add(Panel(Stack(5, Text("Current location", 14, Bright, true), Text(plan.Installed, 14))));
         if (action is InstallAction.Locate or InstallAction.Move)
             Field(action == InstallAction.Move ? "Destination folder" : "Sanctuary folder", folder, v => folder = v);
         if (action is InstallAction.Move or InstallAction.Uninstall)
-            body.Children.Add(Text(reason ?? "Only verified Sanctuary executables will be removed from the original location. The folder and its other files will stay.", 14, Amber));
+            body.Children.Add(Text(reason ?? "Only verified Sanctuary executables will be removed from the original location. The folder and its other files will stay.", 14, Warning));
         body.Children.Add(Text("TownPortal backs up your settings first. Your instance, game files, pack selection and backups stay in place.", 14, Muted));
         Footer(Button("Cancel", () => Navigate(Section.Setup)), Button(button, () =>
         {

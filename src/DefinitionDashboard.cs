@@ -11,8 +11,8 @@ public sealed partial class MainWindow
     void RepairHint()
     {
         if (repair == null) return;
-        body.Children.Add(Panel(Stack(4, Text(repair.Title, 15, Amber, true),
-            Text(repair.Advice, 14, Ivory), Text("Save your changes to check again.", 13, Muted))));
+        body.Children.Add(Panel(Stack(4, Text(repair.Title, 15, Warning, true),
+            Text(repair.Advice, 14, Bright), Text("Save your changes to check again.", 13, Muted))));
     }
 
     void DefinitionDashboard(Requirements checks)
@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         void Show(string title, string detail, Control action, bool warning = false)
         {
             card.Child = GridOf("*,12,Auto",
-                Stack(4, Text(title, 16, warning ? Amber : Gold, true), Text(detail, 13, Muted)),
+                Stack(4, Text(title, 16, warning ? Warning : Bright, true), Text(detail, 13, Muted)),
                 new Border(), action);
         }
         void SourcesPage() => Navigate(Section.Sources, true);
@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         Heading("Saved selection", "Game data report",
             "These checks cover the definitions Sanctuary understands. Gameplay is still in development.");
         Control Metric(string label, int value) =>
-            Stack(3, Text($"{value:N0}", 21, Gold, true), Text(label, 13, Muted));
+            Stack(3, Text($"{value:N0}", 21, Bright, true), Text(label, 13, Muted));
         body.Children.Add(Panel(Stack(10,
             GridOf("*,*,*,*", Metric("Indexed IDs", report.Indexed), Metric("Readable", report.Available),
                 Metric("Decoded", report.Parsed), Metric("Usable", report.Usable)),
@@ -126,7 +126,7 @@ public sealed partial class MainWindow
         void PacksPage() => Navigate(Section.Packs);
         if (report.Problems > 0)
         {
-            body.Children.Add(Text($"{report.Invalid:N0} invalid or unreadable  ·  {report.Blocked:N0} blocked by dependencies", 16, Amber, true));
+            body.Children.Add(Text($"{report.Invalid:N0} invalid or unreadable  ·  {report.Blocked:N0} blocked by dependencies", 16, Warning, true));
             if (report.Problems > report.Issues.Length)
                 body.Children.Add(Text($"Showing {report.Issues.Length} examples. Fix the source, save and recheck to see what remains.", 13, Muted));
             foreach (var issue in report.Issues)
@@ -135,12 +135,12 @@ public sealed partial class MainWindow
                     ? Button("Review packs", () => Navigate(Section.Packs, issue: issue))
                     : Button("Review folder", () => Navigate(Section.Sources, true, issue));
                 body.Children.Add(Panel(GridOf("*,10,Auto",
-                    Stack(4, Text(issue.Title, 15, Ivory, true), Text(issue.Advice, 14, Muted)), new Border(), action)));
+                    Stack(4, Text(issue.Title, 15, Bright, true), Text(issue.Advice, 14, Muted)), new Border(), action)));
             }
         }
         if (report.Missing > 0)
             body.Children.Add(Panel(GridOf("*,10,Auto", Stack(5,
-                Text(report.Missing == 1 ? "1 indexed ID without data" : $"{report.Missing:N0} indexed IDs without data", 15, Ivory, true),
+                Text(report.Missing == 1 ? "1 indexed ID without data" : $"{report.Missing:N0} indexed IDs without data", 15, Bright, true),
                 Text("The index lists IDs, including media. Use coverage to find missing files by category. These gaps don’t prevent local setup.", 13, Muted)),
                 new Border(), Button("View coverage", () => Navigate(Section.Coverage)))));
         if (report.Checked == 0)
