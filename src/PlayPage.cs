@@ -198,7 +198,7 @@ public sealed partial class MainWindow
         {
             GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs in Data Sources."),
             GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets its source and builds it from your own game when you press the button below. " +
-                "This happens once, needs the internet and takes several minutes."),
+                "This happens once, needs the internet and takes a few minutes."),
             GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),
             _ => ("The game server is ready", "Built on this PC from your own game.")
         };

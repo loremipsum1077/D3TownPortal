@@ -211,7 +211,7 @@ Settings are under `%LOCALAPPDATA%\D3TownPortal`. The default workspace keeps `s
 The game server is recovered game code, so it is never part of a download. TownPortal builds it on your PC, from public source and the tables in your own Switch game, when you press **Set up and play**. It needs:
 
 - your unpacked Switch 2.7.7 game with both `exefs` and `romfs`,
-- the internet and 4 GB of free disk space for the first build,
+- the internet and 2 GB of free disk space for the first build,
 - Microsoft's free C++ build tools with Clang. If they are missing, Play shows **Install build tools**, which starts Microsoft's own signed installer. Windows asks for your permission, and the download is several GB.
 
 TownPortal gets the NSDiablo3Decomp source at a fixed commit, Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.

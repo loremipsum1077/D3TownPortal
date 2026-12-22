@@ -28,7 +28,7 @@ public sealed class GameServer(string home)
 
     // The source folders that decide whether the server must be built again.
     static readonly string[] Inputs = ["game/", "sql/", "src/", "cmake/", "tools/d3-local-launch/", "tools/Build-GameServer.ps1"];
-    const long FreeSpace = 4L << 30;
+    const long FreeSpace = 2L << 30;
 
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(30) };
     static readonly Lazy<(string Package, string Source)> Bundled = new(() =>
@@ -106,7 +106,7 @@ public sealed class GameServer(string home)
         var tools = await BuildTools.Find(token);
         if (!tools.Ready) throw new InvalidDataException("Install Microsoft's C++ build tools first. The button is above.");
         if (!File.Exists(Server) && new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Root))!).AvailableFreeSpace < FreeSpace)
-            throw new InvalidDataException("Building the game server needs 4 GB of free disk space.");
+            throw new InvalidDataException("Building the game server needs 2 GB of free disk space.");
         var wanted = Wanted(program);
         File.Delete(BuiltFile);
         File.Delete(BuildLog);
