@@ -142,6 +142,13 @@ static class Design
         link.FontWeight = active ? FontWeight.SemiBold : FontWeight.Normal;
     }
 
+    // Shows which of several cards is chosen, like the radio buttons on the Play page.
+    public static Control Dot(bool chosen) => new Avalonia.Controls.Shapes.Ellipse
+    {
+        Width = 20, Height = 20, Stroke = Ink(chosen ? Accent : Muted), StrokeThickness = chosen ? 6 : 1,
+        Fill = chosen ? Ink(Bright) : Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center
+    };
+
     // The arrow of a control that opens a list.
     public static Control Arrow() => new Avalonia.Controls.Shapes.Path
     {

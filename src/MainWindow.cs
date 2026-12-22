@@ -180,7 +180,7 @@ public sealed partial class MainWindow : Window
             rail.Children.Add(new Border
             {
                 Background = active ? Ink(Chosen) : Brushes.Transparent, CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(14, 9), Child = Row(14,
+                Padding = new Thickness(14, 9), Child = GridOf("24,*",
                     Text($"{i + 1}", 14, active ? Sky : Faint, true), Text(names[i], 15, color, active))
             });
         }
@@ -219,7 +219,7 @@ public sealed partial class MainWindow : Window
             option.HorizontalAlignment = HorizontalAlignment.Stretch;
             option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             option.Padding = new Thickness(0);
-            option.Content = Panel(GridOf("32,*", Text(selected ? "●" : "○", 19, selected ? Sky : Muted),
+            option.Content = Panel(GridOf("32,*", Dot(selected),
                 Stack(4, GridOf("*,Auto", title, Text(i == 0 ? "Recommended" : "", 13, Good, true)),
                     Text(options[i].Item2, 14, Muted))), selected);
             body.Children.Add(option);
