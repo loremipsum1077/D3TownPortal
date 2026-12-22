@@ -170,8 +170,8 @@ public sealed partial class MainWindow
             });
         }));
         choices.Children.Add(Button(leaving ? "Discard changes" : "Discard draft", () => Finish(discard)));
-        var card = Panel(Stack(16, Text(setup.Current.Name + "   /   " + title, 15, Gold, true),
-            Text(leaving ? "Unsaved changes" : "Resume your draft?", 28, Ivory, true),
+        var card = Panel(Stack(16, Text(setup.Current.Name + "   /   " + title, 15, Bright, true),
+            Text(leaving ? "Unsaved changes" : "Resume your draft?", 28, Bright, true),
             Text(description, 16, Muted), choices));
         card.MaxWidth = 490;
         card.VerticalAlignment = VerticalAlignment.Center;

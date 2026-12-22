@@ -30,8 +30,8 @@ public sealed partial class MainWindow
         }
         var button = Button("Upgrade server", Upgrade, true);
         button.IsEnabled = ready && !running;
-        body.Children.Add(Panel(GridOf("*,12,Auto", Stack(4, Text(title, 16, Ivory, true),
-            Text($"Bundled {next.Label}", 13, Gold), Text(detail, 13, Muted)), new Border(), button), true));
+        body.Children.Add(Panel(GridOf("*,12,Auto", Stack(4, Text(title, 16, Bright, true),
+            Text($"Bundled {next.Label}", 13, Muted), Text(detail, 13, Muted)), new Border(), button), true));
     }
 
     void ManageInstallation(Plan draft)
@@ -43,7 +43,7 @@ public sealed partial class MainWindow
         UpgradeOffer(child != null);
         if (child != null)
         {
-            body.Children.Add(Text("Stop Sanctuary before changing the server.", 15, Amber));
+            body.Children.Add(Text("Stop Sanctuary before changing the server.", 15, Warning));
             Footer(new Border(), Button("Developer tools", () => Navigate(Section.Developer), true));
             return;
         }
@@ -51,13 +51,13 @@ public sealed partial class MainWindow
         {
             body.Children.Add(Text("To rebuild this installation, turn on Advanced mode. You can also use the included server.", 14, Muted));
         }
-        body.Children.Add(Text("Change installation", 16, Gold, true));
+        body.Children.Add(Text("Change installation", 16, Bright, true));
         Track(draft);
         var choices = Row(6);
         foreach (var mode in Enum.GetValues<Route>())
         {
             if (mode == Route.Developer && !plan.Advanced) continue;
-            choices.Children.Add(Button(mode.ToString(), () =>
+            choices.Children.Add(Choice(mode.ToString(), () =>
             {
                 draft.Mode = mode;
                 ManageInstallation(draft);
@@ -68,7 +68,7 @@ public sealed partial class MainWindow
         {
             case Route.Express:
                 body.Children.Add(Text("Install the bundled development build in your user folder.", 14, Muted));
-                body.Children.Add(Text(setup.DefaultFolder, 14, Gold));
+                body.Children.Add(Text(setup.DefaultFolder, 14, Bright));
                 break;
             case Route.Custom:
                 Field("Dedicated installation folder", draft.Folder, v => draft.Folder = v);
@@ -129,8 +129,8 @@ public sealed partial class MainWindow
         message.Text = "";
         Track(draft);
         Heading("Optional data", "Data Sources", "Sanctuary reads saved sources at startup. Changes apply on the next start.");
-        body.Children.Add(Row(8, Button("PC client", () => Navigate(Section.Sources), !consoleTab),
-            Button("Console data", () => Navigate(Section.Sources, true), consoleTab), FindGames()));
+        body.Children.Add(Row(8, Choice("PC client", () => Navigate(Section.Sources), !consoleTab),
+            Choice("Console data", () => Navigate(Section.Sources, true), consoleTab), FindGames()));
         RepairHint();
         if (!consoleTab)
         {

@@ -175,10 +175,10 @@ public sealed partial class MainWindow
             actions.IsVisible = false;
             status.Text = "Use a packaged build to check for updates.";
         }
-        var content = Stack(8, Text($"TownPortal updates   /   {AppRelease.Current}", 17, Gold, true), status, actions, cancel);
+        var content = Stack(8, Text($"TownPortal updates   /   {AppRelease.Current}", 17, Bright, true), status, actions, cancel);
         if (online)
         {
-            var automatic = new CheckBox { Content = "Check at startup", Foreground = Ink(Ivory), IsChecked = preferences.CheckUpdates };
+            var automatic = new CheckBox { Content = "Check at startup", Foreground = Ink(Bright), IsChecked = preferences.CheckUpdates };
             automatic.IsCheckedChanged += (_, _) =>
             {
                 if (automatic.IsChecked != preferences.CheckUpdates)

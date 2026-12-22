@@ -12,7 +12,7 @@ namespace TownPortal;
 // logs and list the saved heroes.
 public sealed partial class MainWindow
 {
-    bool playing, playReady;
+    bool playing, playReady, focusPlayers;
     string playState = "";
     string? playError;
     readonly List<string> playLines = [];
@@ -32,35 +32,41 @@ public sealed partial class MainWindow
 
     void PlayPage()
     {
-        Heading("Local play", "Play", "Starts the login server, game server and gateway, then the game. Everything stays on this PC.");
         var running = child != null;
         if (running && !playing)
         {
-            body.Children.Add(Text("The synthetic instance is running. Stop it in Developer tools before you play.", 14, Amber));
+            body.Children.Add(Text("The synthetic instance is running. Stop it in Developer tools before you play.", 14, Warning));
             Footer(new Border(), Button("Developer tools", () => Navigate(Section.Developer)));
             return;
         }
-        var headline = running ? playState : playError ?? (playLines.Count > 0 ? "Stopped." : "Ready when you are.");
-        playStatus = Text(headline, 16, running ? playReady ? Gold : Ivory : playError != null ? Amber : Ivory, true);
-        body.Children.Add(Panel(Stack(6, playStatus,
-            Text(running ? "Closing the game stops everything. Stop waits for the game server to save." :
-                "The first start after a server update takes a few minutes longer.", 13, Muted))));
+        // Only when there is something to tell: a run in progress, or why the last one ended.
+        playStatus = null;
+        if (running || playError != null)
+        {
+            playStatus = Text(running ? playState : playError!, 16, playError != null && !running ? Warning : playReady ? Good : Bright, true);
+            body.Children.Add(Panel(playStatus));
+        }
 
         var client = plan.Pc == "" ? "" : PlayRun.ClientExe(plan.Pc);
         var data = plan.Platform == "Switch" ? GameData(plan) : "";
-        body.Children.Add(Text("Game files", 17, Ivory, true));
-        void Fixed(string label, string value, string missing)
+        PlayersSection(running);
+        SectionTitle("Game files");
+        Control GameFile(string label, string value, string missing)
         {
-            var row = Panel(GridOf("*,Auto", Stack(3, Text(label, 15, Ivory, true),
-                Text(value != "" ? value : missing, 13, value != "" ? Muted : Amber)),
-                Button("Change", () => Navigate(Section.Sources, label != "PC client"))));
-            row.Padding = new Thickness(16, 8);
-            body.Children.Add(row);
+            var change = Link("Change", () => Navigate(Section.Sources, label != "PC client"));
+            Avalonia.Automation.AutomationProperties.SetName(change, "Change " + label);
+            return new Border { Padding = new Thickness(18, 12, 10, 12), Child = GridOf("30,*,Auto",
+                Text(value != "" ? "✓" : "!", 17, value != "" ? Good : Warning, true),
+                Stack(2, Text(label, 15, Bright, true), Text(value != "" ? value : missing, 13, value != "" ? Muted : Warning)), change) };
         }
-        Fixed("PC client", client, "Choose the Windows 2.8.0.99920 client in Data Sources.");
-        Fixed("Switch game data", data, plan.Platform is "None" or "Switch"
-            ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
-            : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.");
+        var files = Panel(Stack(0,
+            GameFile("PC client", client, "Choose the Windows 2.8.0.99920 client in Data Sources."),
+            new Border { Height = 1, Background = Ink(Line) },
+            GameFile("Switch game data", data, plan.Platform is "None" or "Switch"
+                ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
+                : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.")));
+        files.Padding = default;
+        body.Children.Add(files);
 
         var server = new GameServer(setup.Home);
         var own = plan.Advanced && plan.OwnServer;
@@ -70,10 +76,10 @@ public sealed partial class MainWindow
         var checkout = saved?.Checkout is { Length: > 0 } c ? c : plan.Mode == Route.Developer ? plan.Source : "";
         var decomp = saved?.Decomp ?? "";
         var state = GameServer.State.Ready;
-        if (own || plan.Advanced) body.Children.Add(Text("Game server", 17, Ivory, true));
+        if (own || plan.Advanced) SectionTitle("Game server");
         if (plan.Advanced)
         {
-            var choice = new CheckBox { IsChecked = own, IsEnabled = !running, Content = "Use my own server folders", Foreground = Ink(Ivory) };
+            var choice = new CheckBox { IsChecked = own, IsEnabled = !running, Content = "Use my own server folders", Foreground = Ink(Bright) };
             choice.IsCheckedChanged += (_, _) => { plan.OwnServer = choice.IsChecked == true; Navigate(Section.Play); };
             body.Children.Add(choice);
         }
@@ -97,16 +103,14 @@ public sealed partial class MainWindow
             browse.IsEnabled = !running;
             Avalonia.Automation.AutomationProperties.SetName(input, label);
             Avalonia.Automation.AutomationProperties.SetName(browse, "Browse for " + label);
-            body.Children.Add(Stack(7, Text(label, 14, Ivory, true), GridOf("*,10,Auto", input, new Border(), browse)));
+            body.Children.Add(Stack(7, Text(label, 14, Bright, true), GridOf("*,10,Auto", input, new Border(), browse)));
         }
         if (own) Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
         if (own) Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
-        PlayersSection(running);
-
         if (playLines.Count > 0)
         {
-            body.Children.Add(Text("Progress", 17, Ivory, true));
+            SectionTitle("Progress");
             playEvents = Text(string.Join(Environment.NewLine, playLines.TakeLast(14)), 13, Muted);
             playEvents.FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
             body.Children.Add(Panel(playEvents));
@@ -154,7 +158,19 @@ public sealed partial class MainWindow
                 }
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
-        Footer(Button("Open logs", () => Navigate(Section.Logs)), action);
+        action.FontSize = 17;
+        action.Padding = new Thickness(40, 10);
+        var note = running ? "Closing the game stops everything. Stop waits for the game server to save."
+            : playMode == PlayRun.Mode.Join ? "" : "The first start after a server update takes a few minutes longer.";
+        Footer(Text(note, 13, Muted), Row(12, Link("Open logs", () => Navigate(Section.Logs)), action));
+    }
+
+    void SectionTitle(string title)
+    {
+        var heading = Text(title, 17, Bright, true);
+        Avalonia.Automation.AutomationProperties.SetHeadingLevel(heading, 2);
+        if (body.Children.Count > 0) heading.Margin = new Thickness(0, 10, 0, 0);
+        body.Children.Add(heading);
     }
 
     // What the player needs to know about the game server that TownPortal keeps.
@@ -165,7 +181,7 @@ public sealed partial class MainWindow
         try { state = server.Check(data); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            body.Children.Add(Panel(Text(e.Message, 14, Amber)));
+            body.Children.Add(Panel(Text(e.Message, 14, Warning)));
             return GameServer.State.Missing;
         }
         var actions = Row(6);
@@ -175,7 +191,7 @@ public sealed partial class MainWindow
         if (building && buildTools == null) FindBuildTools();
         if (building && buildTools is { Ready: false })
         {
-            body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Amber, true),
+            body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Warning, true),
                 Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
                     "The tools are free, take several GB, and Windows asks for your permission. " +
                     "Installing them accepts Microsoft's license terms.", 13, Muted),
@@ -202,7 +218,7 @@ public sealed partial class MainWindow
             GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),
             _ => ("The game server is ready", "Built on this PC from your own game.")
         };
-        var card = Stack(6, Text(title, 16, state == GameServer.State.Ready ? Ivory : Amber, true), Text(detail, 13, Muted));
+        var card = Stack(6, Text(title, 16, state == GameServer.State.Ready ? Bright : Warning, true), Text(detail, 13, Muted));
         if (actions.Children.Count > 0) card.Children.Add(actions);
         body.Children.Add(Panel(card));
         return state;
@@ -224,25 +240,49 @@ public sealed partial class MainWindow
     // Alone, hosting friends on a private network, or joining a friend's game.
     void PlayersSection(bool running)
     {
-        body.Children.Add(Text("Players", 17, Ivory, true));
-        var modes = new[] { "Just me", "Host: friends join this PC", "Join a friend's game" };
-        var picker = new ComboBox { ItemsSource = modes, SelectedIndex = (int)playMode, MinWidth = 260, IsEnabled = !running };
-        Avalonia.Automation.AutomationProperties.SetName(picker, "Players");
-        picker.SelectionChanged += (_, _) =>
+        SectionTitle("Players");
+        var modes = new[]
         {
-            if (picker.SelectedIndex < 0 || (int)playMode == picker.SelectedIndex) return;
-            playMode = (PlayRun.Mode)picker.SelectedIndex;
-            playAddress = "";
-            Navigate(Section.Play);
+            (PlayRun.Mode.Alone, "Just me", "Play alone on this PC."),
+            (PlayRun.Mode.Host, "Host", "Friends join this PC."),
+            (PlayRun.Mode.Join, "Join", "Play in a friend's game.")
         };
-        body.Children.Add(picker);
+        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*") };
+        foreach (var (mode, title, detail) in modes)
+        {
+            var chosen = playMode == mode;
+            var option = new RadioButton
+            {
+                Content = Stack(2, Text(title, 15, Bright, true), Text(detail, 13, Muted)), GroupName = "Players", IsChecked = chosen,
+                IsEnabled = !running, Padding = new Thickness(8, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Top, VerticalContentAlignment = VerticalAlignment.Top
+            };
+            Avalonia.Automation.AutomationProperties.SetName(option, $"{title}. {detail}");
+            option.IsCheckedChanged += (_, _) =>
+            {
+                if (option.IsChecked != true || playMode == mode) return;
+                playMode = mode;
+                playAddress = "";
+                focusPlayers = option.IsFocused;
+                Navigate(Section.Play);
+            };
+            // The page is drawn again for each choice. Keep the keyboard where it was.
+            if (chosen && focusPlayers)
+                option.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => option.Focus(Avalonia.Input.NavigationMethod.Tab));
+            var tile = Panel(option, chosen);
+            tile.Padding = new Thickness(14, 8, 14, 14);
+            Grid.SetColumn(tile, (int)mode * 2);
+            tiles.Children.Add(tile);
+        }
+        focusPlayers = false;
+        body.Children.Add(tiles);
         if (playMode == PlayRun.Mode.Host)
         {
             var addresses = PlayRun.LocalAddresses();
             if (addresses.Length == 0)
             {
                 body.Children.Add(Text("This PC has no private network address. Connect to your home network, or to a private " +
-                    "network such as Tailscale, ZeroTier or WireGuard, then come back.", 13, Amber));
+                    "network such as Tailscale, ZeroTier or WireGuard, then come back.", 13, Warning));
                 return;
             }
             if (!addresses.Any(a => a.Address == playAddress)) playAddress = addresses[0].Address;
@@ -250,7 +290,7 @@ public sealed partial class MainWindow
                 SelectedIndex = Array.FindIndex(addresses, a => a.Address == playAddress), MinWidth = 260, IsEnabled = !running };
             Avalonia.Automation.AutomationProperties.SetName(choice, "Address friends join at");
             choice.SelectionChanged += (_, _) => { if (choice.SelectedIndex >= 0) playAddress = addresses[choice.SelectedIndex].Address; };
-            body.Children.Add(Stack(7, Text("Address friends join at", 14, Ivory, true), choice));
+            body.Children.Add(Stack(7, Text("Address friends join at", 14, Bright, true), choice));
             body.Children.Add(Text("Friends need an account with a password from the Accounts page, and must be on the same " +
                 "home network or private network. Nothing is opened to the internet. Windows may ask once whether " +
                 "d3sanctuary may accept connections: allow it on private networks only.", 13, Muted));
@@ -261,7 +301,7 @@ public sealed partial class MainWindow
                 MaxLength = 15, IsEnabled = !running };
             Avalonia.Automation.AutomationProperties.SetName(input, "Host address");
             input.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) playAddress = input.Text?.Trim() ?? ""; };
-            body.Children.Add(Stack(7, Text("Host address", 14, Ivory, true), input));
+            body.Children.Add(Stack(7, Text("Host address", 14, Bright, true), input));
             body.Children.Add(Text("Ask the host for the address TownPortal shows them. Sign in on the game's login page with " +
                 "the account and password the host made for you. Only the game client runs on this PC.", 13, Muted));
         }
@@ -402,7 +442,7 @@ public sealed partial class MainWindow
             foreach (var account in accounts)
             {
                 var count = account.Heroes.Length == 1 ? "1 hero" : $"{account.Heroes.Length} heroes";
-                body.Children.Add(GridOf("*,Auto", Stack(2, Text(account.Name, 17, Ivory, true),
+                body.Children.Add(GridOf("*,Auto", Stack(2, Text(account.Name, 17, Bright, true),
                         Text($"{count}  ·  {(account.HasPassword ? "Password set" : "No password")}", 13, Muted)),
                     Row(6, Button("Rename", () => AccountForm("rename", account)),
                         Button("Password", () => AccountForm("password", account)),
@@ -412,7 +452,7 @@ public sealed partial class MainWindow
                     var tags = string.Join("  ·  ", new[] { $"Level {hero.Level}", PlayRun.ClassLabel(hero.Class),
                         hero.Hardcore ? "Hardcore" : "", hero.Seasonal ? "Seasonal" : "" }.Where(t => t != ""));
                     var played = hero.LastPlayed is { } time ? $"Last played {time.ToLocalTime():g}" : "Not played yet";
-                    var row = Panel(GridOf("*,Auto", Stack(3, Text(hero.Name, 15, hero.Hardcore ? Amber : Ivory, true),
+                    var row = Panel(GridOf("*,Auto", Stack(3, Text(hero.Name, 15, hero.Hardcore ? Warning : Bright, true),
                         Text(tags, 13, Muted)), Text(played, 13, Muted)));
                     row.Padding = new Thickness(16, 8);
                     body.Children.Add(row);
@@ -448,7 +488,7 @@ public sealed partial class MainWindow
             var box = new TextBox { Text = text, PlaceholderText = label, MinHeight = 40, MaxLength = hidden ? 128 : 32 };
             if (hidden) box.PasswordChar = '•';
             Avalonia.Automation.AutomationProperties.SetName(box, label);
-            body.Children.Add(Stack(7, Text(label, 14, Ivory, true), box));
+            body.Children.Add(Stack(7, Text(label, 14, Bright, true), box));
             return box;
         }
         if (action is "create" or "rename") name = Field("Account name", action == "rename" ? who : "", false);

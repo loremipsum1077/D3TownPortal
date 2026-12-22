@@ -26,12 +26,12 @@ public sealed partial class MainWindow
         compactSettings = compact;
         frame.Children[0].IsVisible = !compact;
         frame.ColumnDefinitions[0].Width = new GridLength(compact ? 0 : 232);
-        ((Border)frame.Children[1]).Padding = compact ? new Thickness(12) : new Thickness(36, 32, 36, 26);
+        settingsHost.Padding = new Thickness(compact ? 12 : 32, compact ? 12 : 28);
         display.Minimum(compact ? 410 : 840, compact ? 270 : 510);
         display.Offset = default;
     }
 
-    readonly Border settingsHost = new() { IsVisible = false };
+    readonly Border settingsHost = new() { IsVisible = false, Padding = new Thickness(32, 28) };
     readonly ZoomView display = new(840, 510);
     Preferences preferences;
     Control? previousFocus;
@@ -147,11 +147,11 @@ public sealed partial class MainWindow
     {
         if (settingsHost.IsVisible || busy != null) return;
         previousFocus = FocusManager?.GetFocusedElement() as Control;
-        var title = Text("Settings", 30, Gold, true);
+        var title = Text("Settings", 26, Bright, true);
         AutomationProperties.SetHeadingLevel(title, 1);
         settingsStatus = Text("Changes save automatically", 13, Muted);
         AutomationProperties.SetLiveSetting(settingsStatus, AutomationLiveSetting.Polite);
-        var zoom = Text("", 17, Ivory, true);
+        var zoom = Text("", 17, Bright, true);
         AutomationProperties.SetLiveSetting(zoom, AutomationLiveSetting.Polite);
         var smaller = Button("−", () => ZoomBy(-1));
         var larger = Button("+", () => ZoomBy(1));
@@ -159,10 +159,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(larger, "Zoom in");
         zoom.Width = 55;
         zoom.TextAlignment = Avalonia.Media.TextAlignment.Center;
-        var contrast = new CheckBox { Content = "High contrast", Foreground = Ink(Ivory) };
-        var motion = new CheckBox { Content = "Reduce motion", Foreground = Ink(Ivory) };
-        var minimize = new CheckBox { Content = "Minimize to system tray", Foreground = Ink(Ivory) };
-        var remember = new CheckBox { Content = "Remember window size", Foreground = Ink(Ivory) };
+        var contrast = new CheckBox { Content = "High contrast", Foreground = Ink(Bright) };
+        var motion = new CheckBox { Content = "Reduce motion", Foreground = Ink(Bright) };
+        var minimize = new CheckBox { Content = "Minimize to system tray", Foreground = Ink(Bright) };
+        var remember = new CheckBox { Content = "Remember window size", Foreground = Ink(Bright) };
         var start = new ComboBox { Width = 196, ItemsSource = new[] {
             "Home", "Data Sources", "Data Packs", "Data Coverage", "Backups", "Diagnostics" } };
         AutomationProperties.SetName(start, "Startup page after setup");
@@ -192,23 +192,23 @@ public sealed partial class MainWindow
         var resetZoom = Button("Reset", () => ApplyPreferences(preferences with { Zoom = 100 }));
         AutomationProperties.SetName(resetZoom, "Reset zoom to 100 percent");
         var content = Stack(12, title,
-            Panel(Stack(8, Text("Display & accessibility", 17, Gold, true),
+            Panel(Stack(8, Text("Display & accessibility", 17, Bright, true),
                 GridOf("*,Auto", Text("Interface size"), Row(6, smaller, zoom, larger, resetZoom)),
                 contrast, motion, Text("Use a steady progress bar while TownPortal works.", 13, Muted))),
-            Panel(Stack(8, Text("Startup", 17, Gold, true),
+            Panel(Stack(8, Text("Startup", 17, Bright, true),
                 GridOf("*,Auto", Text("Open after setup"), start), remember,
                 Text("Unfinished setup always resumes where you left off.", 13, Muted))),
-            Panel(Stack(8, Text("Windows desktop", 17, Gold, true), minimize,
+            Panel(Stack(8, Text("Windows desktop", 17, Bright, true), minimize,
                 Text("Click the tray icon or open TownPortal again to return. Closing the window exits the app.", 13, Muted),
                 Button("Create desktop shortcut", CreateShortcut))),
             UpdatePanel(),
-            Panel(Stack(7, Text("Keyboard shortcuts", 17, Gold, true),
+            Panel(Stack(7, Text("Keyboard shortcuts", 17, Bright, true),
                 Shortcut("Settings  /  Return", "Ctrl + ,   /   Esc"),
                 Shortcut("Zoom in  /  out  /  reset", "Ctrl + plus  /  minus  /  0"),
                 Shortcut("Next  /  previous area", "F6  /  Shift + F6"),
                 Shortcut("Next  /  previous control", "Tab  /  Shift + Tab"),
                 Shortcut("Logs & support", "F1"))),
-            Panel(Stack(8, Text("Local storage", 17, Gold, true), Text(setup.Home, 13, Muted),
+            Panel(Stack(8, Text("Local storage", 17, Bright, true), Text(setup.Home, 13, Muted),
                 Button("Open settings folder", () =>
                 {
                     try { Process.Start(new ProcessStartInfo(setup.Home) { UseShellExecute = true }); }

@@ -21,7 +21,8 @@
     <EmbeddedResource Include="../build/update-channel.json" Condition="Exists('../build/update-channel.json')" LogicalName="UpdateChannel" />
     <EmbeddedResource Include="../build/standalone/bundle.json" Condition="Exists('../build/standalone/bundle.json')" LogicalName="SanctuaryBundle" />
     <EmbeddedResource Include="../build/standalone/server-files.zip" Condition="Exists('../build/standalone/server-files.zip')" LogicalName="ServerFiles" />
-    <AvaloniaResource Include="Assets/Portal.png" />
+    <AvaloniaResource Include="Assets/Portal.ico" />
+    <AvaloniaResource Include="Assets/Fonts/*.ttf" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <EmbeddedResource Include="../build/standalone/Release/d3sanctuary.exe" Condition="Exists('../build/standalone/Release/d3sanctuary.exe')" LogicalName="Sanctuary" />

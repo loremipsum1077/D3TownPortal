@@ -37,7 +37,7 @@ public sealed class LogWindow : Window
     readonly Func<Plan> current;
     readonly TextBox search = new() { PlaceholderText = "Search activity and suggested fixes" };
     readonly ComboBox level = new() { ItemsSource = new[] { "All levels", "Error", "Warning", "Info" }, SelectedIndex = 0, Width = 135 };
-    TextBlock status = Text("", 13, Amber);
+    TextBlock status = Text("", 13, Warning);
     Control? history;
     TextBlock? historyStatus;
     readonly ListBox list = new() { Background = Ink(Rail) };
@@ -59,13 +59,13 @@ public sealed class LogWindow : Window
         MinWidth = 620;
         MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Shade("#1D1613", Ash);
+        Background = Ink(Night);
         list.ItemTemplate = new FuncDataTemplate<LogEntry>((e, _) =>
         {
             if (e == null) return new Border(); // Avalonia clears recycled rows during filtering.
-            var color = e.Level == "Info" ? Muted : e.Level == "Error" ? Fire : Amber;
-            var details = Stack(4, Text(e.Summary, 14, Ivory, true));
-            if (e.Advice.Length > 0) details.Children.Add(Text(e.Advice, 13, Gold));
+            var color = e.Level == "Info" ? Muted : e.Level == "Error" ? Danger : Warning;
+            var details = Stack(4, Text(e.Summary, 14, Bright, true));
+            if (e.Advice.Length > 0) details.Children.Add(Text(e.Advice, 13, Muted));
             return GridOf("118,76,*", Text(e.Utc.ToLocalTime().ToString("MMM d HH:mm:ss"), 13, Muted),
                 Text(e.Level, 14, color, true), details);
         });
@@ -98,16 +98,16 @@ public sealed class LogWindow : Window
 
     void LayoutPage(string title, string description, Control tools, Control center, Control actions)
     {
-        status = Text("", 13, Amber);
-        var grid = new Grid { Margin = new Thickness(26), RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
-        Control[] rows = [Stack(6, Text(title, 25, Gold, true), Text(description, 14, Muted)), tools, center, status, actions];
+        status = Text("", 13, Warning);
+        var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
+        Control[] rows = [Stack(6, Text(title, 25, Bright, true), Text(description, 14, Muted)), tools, center, status, actions];
         for (var i = 0; i < rows.Length; i++)
         {
             var row = new Border { Child = rows[i], Padding = new Thickness(0, i == 0 ? 0 : 12, 0, 0) };
             Grid.SetRow(row, i);
             grid.Children.Add(row);
         }
-        display.Page = grid;
+        display.Page = new Border { Padding = new Thickness(26), Child = grid };
     }
 
     void ShowHistory()
@@ -145,7 +145,7 @@ public sealed class LogWindow : Window
         Avalonia.Automation.AutomationProperties.SetName(preview, "Support report preview");
         ScrollViewer.SetVerticalScrollBarVisibility(preview, Avalonia.Controls.Primitives.ScrollBarVisibility.Auto);
         LayoutPage("Review support report", "Only the text below will be copied or saved. Nothing is uploaded.",
-            Text("Includes versions, source types, check results and up to 40 events. Names, paths, timestamps, raw errors and file contents are excluded.", 14, Gold),
+            Text("Includes versions, source types, check results and up to 40 events. Names, paths, timestamps, raw errors and file contents are excluded.", 14, Muted),
             preview, GridOf("Auto,*,Auto", Button("Back to logs", ShowHistory), new Border(),
                 Row(8, Button("Save as file…", () => SaveReport(report)), Button("Copy report", () => Copy(report), true))));
     }

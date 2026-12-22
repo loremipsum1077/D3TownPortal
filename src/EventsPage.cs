@@ -58,7 +58,7 @@ public sealed partial class MainWindow
         {
             var members = shown.Where(s => s.Group == id).ToArray();
             if (members.Length == 0) continue;
-            body.Children.Add(Stack(3, Text(title, 17, Ivory, true), Text(note, 13, Muted)));
+            body.Children.Add(Stack(3, Text(title, 17, Bright, true), Text(note, 13, Muted)));
             foreach (var setting in members)
             {
                 Control input;
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
                     input = number;
                 }
                 Avalonia.Automation.AutomationProperties.SetName(input, setting.Label);
-                var row = Panel(GridOf("*,Auto", Stack(2, Text(setting.Label, 15, Ivory),
+                var row = Panel(GridOf("*,Auto", Stack(2, Text(setting.Label, 15, Bright),
                     Text(setting.Value == setting.Default ? "Default" : $"Default {setting.Default}", 12, Muted)), input));
                 row.Padding = new Thickness(16, 8);
                 body.Children.Add(row);

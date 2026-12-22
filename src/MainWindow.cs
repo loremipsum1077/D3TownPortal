@@ -15,11 +15,11 @@ public sealed partial class MainWindow : Window
     readonly Setup setup;
     readonly Border selector = new();
     Plan plan;
-    readonly StackPanel body = Stack(13), rail = Stack(6);
-    readonly StackPanel sidebarBottom = Stack(14);
+    readonly StackPanel body = Stack(13), rail = Stack(0);
+    readonly StackPanel sidebarBottom = Stack(8);
     readonly Grid footer = new();
-    readonly TextBlock message = Text("", 14, Amber);
-    readonly ProgressBar progress = new() { Height = 3, Foreground = Ink(UiGold), IsVisible = false };
+    readonly TextBlock message = Text("", 14, Warning);
+    readonly ProgressBar progress = new() { Height = 3, Foreground = Ink(Accent), IsVisible = false };
     readonly ScrollViewer scroll;
     CancellationTokenSource? busy;
     bool closing;
@@ -49,25 +49,34 @@ public sealed partial class MainWindow : Window
         }
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Shade("#1D1613", Ash);
+        Background = Ink(Night);
         var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), ClipToBounds = true };
         void Add(Grid panel, int row, Control c)
         {
             Grid.SetRow(c, row);
             panel.Children.Add(c);
         }
-        Add(side, 0, new Border { Padding = new Thickness(24, 26, 18, 14),
-            Child = Stack(5, Text("D3 TownPortal", 23, Gold, true), selector) });
-        Add(side, 1, new ScrollViewer { Content = new Border { Padding = new Thickness(15, 0), Child = rail } });
-        Add(side, 2, new Border { Padding = new Thickness(26, 10, 12, 24), Child = Stack(12, Button("Logs & support", () => OpenLogs()), sidebarBottom) });
+        var title = Text("Town Portal", 20, Bright, true);
+        title.Margin = new Thickness(14, 0);
+        Add(side, 0, new Border { Padding = new Thickness(16, 24, 16, 12),
+            Child = Stack(12, title, selector) });
+        Add(side, 1, new ScrollViewer { Content = new Border { Padding = new Thickness(16, 0), Child = rail } });
+        var support = Button("Logs & support", () => OpenLogs());
+        support.HorizontalAlignment = HorizontalAlignment.Stretch;
+        support.HorizontalContentAlignment = HorizontalAlignment.Left;
+        Place(support, false);
+        Add(side, 2, new Border { Padding = new Thickness(16, 10, 16, 20), Child = Stack(8, support, sidebarBottom) });
+        sidebarBottom.Margin = new Thickness(14, 0);
         main.RowDefinitions = new RowDefinitions("*,Auto,Auto,Auto");
-        scroll = new ScrollViewer { Content = body };
+        scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(32, 28, 32, 24), Child = body } };
         Add(main, 0, scroll);
         Add(main, 1, progress);
-        Add(main, 2, new Border { Child = message, Padding = new Thickness(0, 12) });
-        Add(main, 3, footer);
-        frame = GridOf("232,*", new Border { Background = Ink(Rail), BorderBrush = Ink(Bronze), BorderThickness = new Thickness(0, 0, 1, 0), Child = side },
-            new Border { Padding = new Thickness(36, 32, 36, 26), Child = new Grid { Children = { main, settingsHost } } });
+        var notice = new Border { Child = message, Padding = new Thickness(32, 10), IsVisible = false };
+        message.PropertyChanged += (_, change) => { if (change.Property == TextBlock.TextProperty) notice.IsVisible = !string.IsNullOrEmpty(message.Text); };
+        Add(main, 2, notice);
+        Add(main, 3, new Border { Child = footer, Background = Ink(Rail), Padding = new Thickness(32, 14), MinHeight = 70 });
+        frame = GridOf("232,*", new Border { Background = Ink(Rail), BorderBrush = Ink(Rail), BorderThickness = new Thickness(0, 0, 1, 0), Child = side },
+            new Grid { Children = { main, settingsHost } });
         display.Page = frame;
         display.SizeChanged += (_, _) => FitSettings();
         Content = display;
@@ -123,10 +132,11 @@ public sealed partial class MainWindow : Window
 
     void Heading(string caption, string title, string description)
     {
-        var heading = Text(title, 30, Gold, true);
+        var heading = Text(title, 26, Bright, true);
         AutomationProperties.SetHeadingLevel(heading, 1);
-        body.Children.Add(Stack(8, Text(caption.ToUpperInvariant(), 12, UiGold, true),
-            heading, Text(description, 15, Muted)));
+        // The setup guide shows its step. Elsewhere the sidebar already says where you are.
+        if (plan.Page != Step.Home) body.Children.Add(Text(caption, 13, Muted));
+        body.Children.Add(Stack(8, heading, Text(description, 15, Muted)));
         body.Children.Add(new Border { Height = 2 });
     }
 
@@ -150,7 +160,7 @@ public sealed partial class MainWindow : Window
         sidebarBottom.Children.Clear();
         if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
         if (offerUpdate != null) sidebarBottom.Children.Add(offerUpdate);
-        sidebarBottom.Children.Add(Text($"Development build   /   {AppRelease.Current}", 12, Muted));
+        sidebarBottom.Children.Add(Text($"Development build   /   {AppRelease.Current}", 12, Faint));
         body.Children.Clear();
         body.Spacing = step == Step.Home && section is Section.Home or Section.Coverage or Section.Diagnostics or Section.Packs ? 8 : 13;
         body.Margin = step == Step.Home && section is Section.Home or Section.Coverage or Section.Diagnostics or Section.Packs ? new Thickness(0, 0, 14, 0) : default;
@@ -166,13 +176,12 @@ public sealed partial class MainWindow : Window
         for (var i = 0; i < names.Length; i++)
         {
             var active = (int)step == i;
-            var color = active ? Ivory : Muted;
+            var color = active ? Bright : Muted;
             rail.Children.Add(new Border
             {
-                Background = active ? Shade("#571811", Rail, true) : Ink(Rail),
-                BorderBrush = Ink(active ? Fire : Rail), BorderThickness = new Thickness(2, 0, 0, 0),
-                Padding = new Thickness(14, 11), Child = Row(14,
-                    Text($"0{i + 1}", 12, active ? Amber : "#A08B75", true), Text(names[i], 15, color, active))
+                Background = active ? Ink(Chosen) : Brushes.Transparent, CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(14, 9), Child = GridOf("24,*",
+                    Text($"{i + 1}", 14, active ? Sky : Faint, true), Text(names[i], 15, color, active))
             });
         }
         rail.Children.Add(new Border { Padding = new Thickness(14, 15),
@@ -203,15 +212,15 @@ public sealed partial class MainWindow : Window
             var mode = (Route)i;
             if (mode == Route.Developer && !plan.Advanced) continue;
             var selected = plan.Mode == mode;
-            var title = Text(options[i].Item1, 16, selected ? Gold : Ivory, true);
+            var title = Text(options[i].Item1, 16, Bright, true);
             var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Welcome); });
             AutomationProperties.SetName(option, options[i].Item1 + (selected ? ", selected" : ""));
             AutomationProperties.SetHelpText(option, options[i].Item2);
             option.HorizontalAlignment = HorizontalAlignment.Stretch;
             option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             option.Padding = new Thickness(0);
-            option.Content = Panel(GridOf("32,*", Text(selected ? "●" : "○", 19, selected ? Amber : Muted),
-                Stack(4, GridOf("*,Auto", title, Text(i == 0 ? "RECOMMENDED" : "", 11, Gold, true)),
+            option.Content = Panel(GridOf("32,*", Dot(selected),
+                Stack(4, GridOf("*,Auto", title, Text(i == 0 ? "Recommended" : "", 13, Good, true)),
                     Text(options[i].Item2, 14, Muted))), selected);
             body.Children.Add(option);
         }
@@ -254,7 +263,7 @@ public sealed partial class MainWindow : Window
         });
         AutomationProperties.SetName(input, label);
         AutomationProperties.SetName(browse, "Browse for " + label);
-        body.Children.Add(Stack(7, Text(label, 14, Ivory, true),
+        body.Children.Add(Stack(7, Text(label, 14, Bright, true),
             GridOf("*,10,Auto", input, new Border(), browse)));
     }
 
@@ -269,10 +278,10 @@ public sealed partial class MainWindow : Window
         if (plan.Mode == Route.Custom) Field("Install in a dedicated folder", plan.Folder, v => plan.Folder = v);
         if (plan.Mode == Route.Existing) Field("Server executable", plan.Existing, v => plan.Existing = v, true);
         if (plan.Mode == Route.Developer) Field("D3Sanctuary source folder", plan.Source, v => plan.Source = v);
-        if (plan.Mode == Route.Express) body.Children.Add(Panel(Stack(6, Text("Installation folder", 15, Ivory, true),
+        if (plan.Mode == Route.Express) body.Children.Add(Panel(Stack(6, Text("Installation folder", 15, Bright, true),
             Text(setup.DefaultFolder, 14, Muted))));
-        body.Children.Add(Panel(Stack(9, Text("System check", 16, Ivory, true),
-            Text("✓   Windows x64", 14, UiGold), Text("✓   Desktop runtime included", 14, UiGold),
+        body.Children.Add(Panel(Stack(9, Text("System check", 16, Bright, true),
+            Text("✓   Windows x64", 14, Good), Text("✓   Desktop runtime included", 14, Good),
             Text(plan.Mode switch { Route.Developer => "Next we’ll check for CMake and the source files.",
                 Route.Existing => "Next we’ll check your selection.", _ => "Next we’ll check storage and write access." }, 14, Muted))));
         body.Children.Add(Text("Your private instance stays separate from the game installation.", 14, Muted));
@@ -286,7 +295,7 @@ public sealed partial class MainWindow : Window
             "Optional. Choose an existing Windows installation to verify its version and storage. Your game files stay untouched.");
         body.Children.Add(FindGames());
         Field("Diablo III folder", plan.Pc, v => plan.Pc = v);
-        body.Children.Add(Panel(Stack(7, Text("What to look for", 15, Ivory, true),
+        body.Children.Add(Panel(Stack(7, Text("What to look for", 15, Bright, true),
             Text("Select the folder containing the game and Data. This build checks Windows version 2.8.0.99920.", 14, Muted))));
         body.Children.Add(Button("Skip PC client", () => { plan.Pc = ""; Changed(); ShowPage(Step.Data); }));
         Footer(Button("Back", () => ShowPage(Step.Install)), Button("Continue  →", () =>
@@ -328,7 +337,7 @@ public sealed partial class MainWindow : Window
         body.Children.Add(FindGames());
         var choices = Row(8, Button("Choose folder…", () => ChooseGame(plan, true)));
         foreach (var platform in new[] { "None", "Switch", "PS4", "Loose" })
-            choices.Children.Add(Button(platform, () =>
+            choices.Children.Add(Choice(platform, () =>
             {
                 if (plan.Platform != platform) { plan.Base = ""; plan.Update = ""; plan.ConsoleIndex = ""; }
                 plan.Platform = platform;

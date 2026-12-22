@@ -29,18 +29,18 @@ public sealed partial class MainWindow
             var backups = setup.Backups();
             var limit = setup.Retention;
             body.Children.Add(GridOf("*,Auto", Stack(4,
-                Text($"{backups.Length:N0} saved  ·  {SizeLabel(backups.Sum(b => b.Bytes))}", 16, Gold, true),
+                Text($"{backups.Length:N0} saved  ·  {SizeLabel(backups.Sum(b => b.Bytes))}", 16, Bright, true),
                 Text(limit == 0 ? "Unlimited automatic history" : $"Keep {limit} recent automatic backups plus protected entries", 13, Muted)),
                 Button("Backup options", BackupOptions)));
             if (backups.Length == 0)
-                body.Children.Add(Panel(Stack(5, Text("No backups yet", 17, Ivory, true),
+                body.Children.Add(Panel(Stack(5, Text("No backups yet", 17, Bright, true),
                     Text("Choose Back up now for a quick snapshot or Backup options to add a name and notes.", 14, Muted))));
             foreach (var backup in backups)
             {
                 var restore = Button("Restore…", () => CompareBackup(backup));
                 restore.IsEnabled = backup.Valid;
-                var detail = Stack(4, Text(backup.Reason, 16, Ivory, true),
-                    Text($"{backup.Created:g}  ·  {SizeLabel(backup.Bytes)}", 13, Gold), Text(backup.Summary, 13, Muted));
+                var detail = Stack(4, Text(backup.Reason, 16, Bright, true),
+                    Text($"{backup.Created:g}  ·  {SizeLabel(backup.Bytes)}", 13, Muted), Text(backup.Summary, 13, Muted));
                 if (backup.Description != "") detail.Children.Add(Text(backup.Description, 14));
                 var export = Button("Export…", () => ExportOptions(backup));
                 export.IsEnabled = backup.Valid;
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         Avalonia.Automation.AutomationProperties.SetName(name, "Backup name");
         var notes = new TextBox { PlaceholderText = "Optional notes", MaxLength = 300, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         Avalonia.Automation.AutomationProperties.SetName(notes, "Optional backup notes");
-        body.Children.Add(Panel(Stack(8, Text("Named backup", 17, Gold, true), name, notes,
+        body.Children.Add(Panel(Stack(8, Text("Named backup", 17, Bright, true), name, notes,
             Button("Save backup", () =>
             {
                 var title = name.Text ?? "";
@@ -66,7 +66,7 @@ public sealed partial class MainWindow
             }, true))));
         var count = new TextBox { Text = setup.Retention.ToString(), MaxLength = 4, Width = 90 };
         Avalonia.Automation.AutomationProperties.SetName(count, "Automatic backup limit, zero for unlimited");
-        body.Children.Add(Panel(Stack(8, Text("Automatic history", 17, Gold, true),
+        body.Children.Add(Panel(Stack(8, Text("Automatic history", 17, Bright, true),
             Text("Keep this many recent settings changes and restores. Enter 0 for unlimited. Manual backups, imported backups, server rollback points and the latest undo are protected.", 14, Muted),
             Row(8, count, Button("Review limit", () =>
             {
@@ -99,7 +99,7 @@ public sealed partial class MainWindow
             {
                 if (before == after) return;
                 changes++;
-                body.Children.Add(Panel(Stack(5, Text(label, 15, Gold, true),
+                body.Children.Add(Panel(Stack(5, Text(label, 15, Bright, true),
                     Text("Current  ·  " + (before == "" ? "None" : before), 13, Muted),
                     Text("Backup  ·  " + (after == "" ? "None" : after), 14))));
             }
@@ -118,7 +118,7 @@ public sealed partial class MainWindow
             Compare("Index", current.ConsoleIndex, saved.ConsoleIndex);
             Compare("Pack folder", current.Packs, saved.Packs);
             Compare("Pack priority", Order(current), Order(saved));
-            if (changes == 0) body.Children.Add(Text("These settings match your current workspace.", 15, Gold));
+            if (changes == 0) body.Children.Add(Text("These settings match your current workspace.", 15, Good));
             var restore = Button("Restore settings", () => ChangeWorkspace(() => setup.Restore(backup), Section.Home, Operation.Restore), true);
             restore.IsEnabled = child == null;
             if (child != null) message.Text = "Stop the running instance before restoring.";
@@ -131,7 +131,7 @@ public sealed partial class MainWindow
     {
         BackupView("Export backup", "This ZIP contains local game paths, pack choices and notes. The destination workspace supplies the server. Only share it with someone you trust.");
         var packs = new CheckBox { IsEnabled = backup.HasPacks, Content = "Include custom pack files and resources" };
-        body.Children.Add(Panel(Stack(6, Text(backup.Reason, 16, Gold, true), packs,
+        body.Children.Add(Panel(Stack(6, Text(backup.Reason, 16, Bright, true), packs,
             Text(!backup.HasPacks ? "This snapshot has no pack folder." : "Includes enabled and disabled packs as they exist today. Leave unchecked to keep only the folder reference.", 14, Muted))));
         Footer(BackToHistory(), Button("Save ZIP…", () => ExportZip(backup, packs.IsChecked == true), true));
     }
@@ -177,8 +177,8 @@ public sealed partial class MainWindow
             BackupView("Storage", "Across all workspaces, including removed ones. Game folders, external packs and base installations are excluded.");
             var bytes = SizeLabel(report.Unused.Sum(b => b.Bytes));
             foreach (var (label, size) in new[] { ("Backup history", report.History), ("Managed packs", report.Packs), ("Versioned servers", report.Builds) })
-                body.Children.Add(GridOf("*,Auto", Text(label), Text(SizeLabel(size), 15, Gold, true)));
-            body.Children.Add(Panel(Stack(6, Text($"Unused server builds  ·  {bytes}", 17, Gold, true),
+                body.Children.Add(GridOf("*,Auto", Text(label), Text(SizeLabel(size), 15, Bright, true)));
+            body.Children.Add(Panel(Stack(6, Text($"Unused server builds  ·  {bytes}", 17, Bright, true),
                 Text("Only verified server copies without workspace or backup references can be removed. Pack files stay available for exported settings.", 14, Muted))));
             foreach (var item in report.Unused) body.Children.Add(Text($"{SizeLabel(item.Bytes)}  ·  {item.Folder}", 13, Muted));
             var clean = Button("Review cleanup", () =>

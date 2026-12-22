@@ -82,15 +82,20 @@ public sealed class App : Application
         var theme = new FluentTheme();
         theme.Palettes[ThemeVariant.Dark] = new ColorPaletteResources
         {
-            Accent = Avalonia.Media.Color.Parse(Design.UiGold),
-            BaseHigh = Avalonia.Media.Color.Parse(Design.Ivory),
+            RegionColor = Avalonia.Media.Color.Parse(Design.Night),
+            Accent = Avalonia.Media.Color.Parse(Design.Accent),
+            BaseHigh = Avalonia.Media.Color.Parse(Design.Bright),
             BaseMedium = Avalonia.Media.Color.Parse(Design.Muted)
         };
         Styles.Add(theme);
+        Resources["ContentControlThemeFontFamily"] = new Avalonia.Media.FontFamily("avares://D3TownPortal/Assets/Fonts#Figtree");
+        Resources["ControlCornerRadius"] = new CornerRadius(6);
+        Resources["ComboBoxBackground"] = Design.Ink(Design.Field);
+        Resources["ComboBoxBorderBrush"] = Design.Ink(Design.Line);
         Resources["TextControlBackground"] = Design.Ink(Design.Rail);
-        Resources["TextControlBackgroundFocused"] = Design.Ink(Design.Shadow);
-        Resources["TextControlBorderBrush"] = Design.Ink(Design.Bronze);
-        Resources["TextControlBorderBrushFocused"] = Design.Ink(Design.UiGold);
+        Resources["TextControlBackgroundFocused"] = Design.Ink(Design.Field);
+        Resources["TextControlBorderBrush"] = Design.Ink(Design.Line);
+        Resources["TextControlBorderBrushFocused"] = Design.Ink(Design.Accent);
     }
 
     public override void OnFrameworkInitializationCompleted()

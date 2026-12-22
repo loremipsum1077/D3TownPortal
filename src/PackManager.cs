@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         List<Layer> layers = [];
         Dictionary<string, PackVersion> versions = [];
         Resolution? result = null;
-        var summary = Text("", 14, Gold, true);
+        var summary = Text("", 14, Bright, true);
         var preview = Button("View sources", () =>
         {
             if (result != null) OpenSources(draft, result);
@@ -82,8 +82,8 @@ public sealed partial class MainWindow
                 if (versions.TryGetValue(pack.Name, out var version)) detail = $"v{version.Version}  ·  {detail}";
                 var item = Panel(GridOf("28,58,*,Auto", Text($"{i + 1}", 14, Muted), toggle,
                     new Border { Padding = new Thickness(0, 0, 8, 0), Child = Stack(3,
-                        Text(pack.Name, 15, layer.Enabled ? Ivory : Muted, true),
-                        Text(detail, 13, pack.Error == null ? Muted : Amber)) },
+                        Text(pack.Name, 15, layer.Enabled ? Bright : Muted, true),
+                        Text(detail, 13, pack.Error == null ? Muted : Warning)) },
                     Row(5, Move("Up", i - 1), Move("Down", i + 1))), repair?.Owner == pack.Name);
                 item.Padding = new Thickness(14, 10);
                 rows.Children.Add(item);
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
                 {
                     var count = result.Overrides;
                     conflicts.Children.Add(GridOf("*,Auto",
-                        Text(count == 1 ? "1 shared record" : $"{count:N0} shared records", 15, Amber, true),
+                        Text(count == 1 ? "1 shared record" : $"{count:N0} shared records", 15, Warning, true),
                         Button(showConflicts ? "Hide conflicts" : "Review conflicts", () =>
                         {
                             showConflicts = !showConflicts;
@@ -114,7 +114,7 @@ public sealed partial class MainWindow
                             UpdateOrder();
                         }, filter, page));
                 }
-                else if (layers.Count > 0) conflicts.Children.Add(Text("No conflicts between enabled packs.", 13, Gold));
+                else if (layers.Count > 0) conflicts.Children.Add(Text("No conflicts between enabled packs.", 13, Good));
                 if (layers.Count == 0)
                     rows.Children.Add(Text("Browse for a folder of JSON packs, or view the console sources on their own.", 14, Muted));
                 preview.IsEnabled = layers.Count > 0 || draft.Platform != "None" || draft.ConsoleIndex != "";
@@ -148,7 +148,7 @@ public sealed partial class MainWindow
                     }
                     catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
-                        updateHint.Children.Add(Text("Catalog unavailable. Reopen the folder to check for updates.", 14, Amber));
+                        updateHint.Children.Add(Text("Catalog unavailable. Reopen the folder to check for updates.", 14, Warning));
                     }
                 }
                 Render();
@@ -168,12 +168,12 @@ public sealed partial class MainWindow
         if (install != null)
         {
             if (install.Changes.Count > 0)
-                body.Children.Add(Text(string.Join("\n", install.Changes), 14, Gold));
+                body.Children.Add(Text(string.Join("\n", install.Changes), 14, Bright));
             var info = $"{install.Added.Count} incoming  ·  {install.Replacements.Count} replaced by name";
             if (install.Omitted > 0) info += $"  ·  {install.Omitted} unavailable disabled packs omitted";
-            body.Children.Add(Panel(Stack(6, GridOf("*,Auto", Text(info, 15, Gold, true), preview),
+            body.Children.Add(Panel(Stack(6, GridOf("*,Auto", Text(info, 15, Bright, true), preview),
                 Text("This workspace will use private copies. Undo the installation in Backups.", 13, Muted),
-                Text("Incoming  ·  " + string.Join(", ", install.Added.Select(name => install.Replacements.Contains(name) ? name + " (update)" : name)), 14, Ivory))));
+                Text("Incoming  ·  " + string.Join(", ", install.Added.Select(name => install.Replacements.Contains(name) ? name + " (update)" : name)), 14, Bright))));
         }
         else
         {
@@ -239,7 +239,7 @@ public sealed partial class MainWindow
     {
         try
         {
-            var window = new Window { Title = "Data sources", Icon = PortalIcon(), Background = Ink(Ash),
+            var window = new Window { Title = "Data sources", Icon = PortalIcon(), Background = Ink(Night),
                 Width = 780, Height = 690, MinWidth = 600, MinHeight = 510,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var filter = new TextBox { PlaceholderText = "Search by ID, name, category or provider" };
@@ -316,7 +316,7 @@ public sealed partial class MainWindow
                 if (view.LooseIds != null && coverageTab != null) options = [.. options, "Missing"];
                 foreach (var tab in options)
                 {
-                    var button = Button(tab, () => SelectMode(tab), tab == mode);
+                    var button = Choice(tab, () => SelectMode(tab), tab == mode);
                     button.IsEnabled = tab switch
                     {
                         "Console" or "Missing" => view.Index.Count > 0, "Archives" => view.Console?.Files.Count > 0,
@@ -331,7 +331,7 @@ public sealed partial class MainWindow
             SelectMode(mode);
             var grid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
             grid.Children.Add(Stack(9, Text(game != null ? "Game files" : group.HasValue ? $"{ConsoleIndex.Category(group.Value)}   ·   sno.{group}"
-                : coverageTab != null ? "Coverage details" : "Source preview", 22, Gold, true),
+                : coverageTab != null ? "Coverage details" : "Source preview", 22, Bright, true),
                 Text(game == null ? view.Notice : $"{game.Platform}  ·  {game.Archives.Sum(a => a.Names.Length):N0} file entries  ·  {game.Definitions.Count:N0} loose definitions", 14, Muted),
                 Text(game == null ? "Preview only. Save changes and use Diagnostics to test a record in Sanctuary."
                     : game.Archives.Length == 0 ? "Sanctuary loads the winning file on demand."
