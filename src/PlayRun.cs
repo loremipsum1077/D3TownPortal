@@ -128,18 +128,6 @@ public static class PlayRun
         finally { File.Delete(temp); }
     }
 
-    // The script that builds the game server from the player's own checkout. It
-    // runs in a console window that stays open, so its result can be read.
-    public static string BuildScript(string checkout) => Path.Combine(checkout, "Build-GameServer.cmd");
-
-    public static string BuildArguments(string checkout, string decomp)
-    {
-        foreach (var path in new[] { checkout, decomp })
-            if (!Path.IsPathFullyQualified(path) || path.Contains('"') || path.Contains('%'))
-                throw new InvalidDataException("Choose the D3Sanctuary and NSDiablo3Decomp folders first.");
-        return $"/d /k \"\"{BuildScript(checkout)}\" -Decomp \"{decomp.TrimEnd('\\', '/')}\"\"";
-    }
-
     static string Slashes(string path) => path.Replace('\\', '/');
 
     public static Event Parse(string line)
@@ -177,8 +165,8 @@ public static class PlayRun
         "client_unsupported" => "This PC client build is not supported. Play needs Windows build 2.8.0.99920.",
         "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
         "decomp_missing" => "The NSDiablo3Decomp checkout was not found. Check the folder below.",
-        "program_missing" => $"A program is missing: {service ?? "unknown"}. Choose Build game server below, or choose the right D3Sanctuary folder.",
-        "game_server_outdated" => "The game server is older than the D3Sanctuary folder. Choose Build game server below, then Play again.",
+        "program_missing" => $"A program is missing: {service ?? "unknown"}. Run Build-GameServer.cmd in the D3Sanctuary folder first, or choose the right folder below.",
+        "game_server_outdated" => "The game server is older than the D3Sanctuary folder. Run Build-GameServer.cmd in that folder, then Play again.",
         "tables_failed" => "Making the message tables failed. Open Logs for details.",
         "port_in_use" => $"Another program uses the {Program(service ?? "")} port. Close it and start again.",
         "service_failed" => $"The {Program(service ?? "")} stopped unexpectedly. Open Logs for details.",
