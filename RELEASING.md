@@ -4,9 +4,11 @@
 
 ## Enable Windows builds
 
-Development builds default to D3Sanctuary commit `1375efb06d555b0d585a43e15619efce790b0655`. The pin is in the workflow, so changing it is reviewed like any other change. A manual run can test another full 40-character commit of the same owner’s D3Sanctuary repository. The selected build must include the native `d3sanctuary` target and report `nativeData: true` from `doctor`. A release tag needs the update public key, and a pinned commit that carries a D3Sanctuary release tag.
+Development builds default to D3Sanctuary commit `1a6d3f9bd68af3773e94b57b6a918b69598d6d09`. The pin is in the workflow, so changing it is reviewed like any other change. A manual run can test another full 40-character commit of the same owner’s D3Sanctuary repository. The selected build must include the native `d3sanctuary` target and report `nativeData: true` from `doctor`. A release tag needs the update public key, and a pinned commit that carries a D3Sanctuary release tag.
 
 Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkout, including the automated tests and an offline package smoke test. The optional interactive Windows tray test remains local. CI artifacts expire after seven days. Ordinary builds use a disposable development key. Use the signed draft assets for distribution.
+
+The package also carries that commit's source and its guarded launcher, which Play uses to build the game server on the player's PC. The NSDiablo3Decomp commit it builds with is pinned in `src/GameServer.cs`. When Sanctuary needs a newer one, run `python tools/decomp_pin.py <checkout> <commit>` and copy both values there. Before a release, run `D3TownPortal.exe --build-game-server <new folder> <Switch 2.7.7 folder>` on a PC with the game and check that it exits with 0.
 
 ## Configure releases
 

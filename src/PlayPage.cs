@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     string? logRun, logFile;
     PlayRun.Mode playMode;
     string playAddress = "";
+    BuildTools.Found? buildTools;
 
     // The Switch romfs folder below the saved game data folder.
     static string GameData(Plan plan)
@@ -32,9 +33,6 @@ public sealed partial class MainWindow
     void PlayPage()
     {
         Heading("Local play", "Play", "Starts the login server, game server and gateway, then the game. Everything stays on this PC.");
-        var saved = PlayRun.ReadConfig(setup.Instance);
-        var checkout = saved?.Checkout is { Length: > 0 } c ? c : plan.Mode == Route.Developer ? plan.Source : "";
-        var decomp = saved?.Decomp ?? "";
         var running = child != null;
         if (running && !playing)
         {
@@ -42,11 +40,11 @@ public sealed partial class MainWindow
             Footer(new Border(), Button("Developer tools", () => Navigate(Section.Developer)));
             return;
         }
-        var state = running ? playState : playError ?? (playLines.Count > 0 ? "Stopped." : "Ready when you are.");
-        playStatus = Text(state, 16, running ? playReady ? Gold : Ivory : playError != null ? Amber : Ivory, true);
+        var headline = running ? playState : playError ?? (playLines.Count > 0 ? "Stopped." : "Ready when you are.");
+        playStatus = Text(headline, 16, running ? playReady ? Gold : Ivory : playError != null ? Amber : Ivory, true);
         body.Children.Add(Panel(Stack(6, playStatus,
             Text(running ? "Closing the game stops everything. Stop waits for the game server to save." :
-                "The first start makes the message tables from your own client and game server, which takes a few minutes.", 13, Muted))));
+                "The first start after a server update takes a few minutes longer.", 13, Muted))));
 
         var client = plan.Pc == "" ? "" : PlayRun.ClientExe(plan.Pc);
         var data = plan.Platform == "Switch" ? GameData(plan) : "";
@@ -64,8 +62,24 @@ public sealed partial class MainWindow
             ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
             : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.");
 
-        body.Children.Add(Text("Server files", 17, Ivory, true));
-        TextBox Folder(string label, string value, string hint, Action<string> set)
+        var server = new GameServer(setup.Home);
+        var own = plan.Advanced && plan.OwnServer;
+        // Only the folders that a developer chose. The managed ones are not theirs to edit.
+        var saved = own ? PlayRun.ReadConfig(setup.Instance) : null;
+        if (saved != null && saved.Checkout == server.Checkout.Replace('\\', '/')) saved = null;
+        var checkout = saved?.Checkout is { Length: > 0 } c ? c : plan.Mode == Route.Developer ? plan.Source : "";
+        var decomp = saved?.Decomp ?? "";
+        var state = GameServer.State.Ready;
+        if (own || plan.Advanced) body.Children.Add(Text("Game server", 17, Ivory, true));
+        if (plan.Advanced)
+        {
+            var choice = new CheckBox { IsChecked = own, IsEnabled = !running, Content = "Use my own server folders", Foreground = Ink(Ivory) };
+            choice.IsCheckedChanged += (_, _) => { plan.OwnServer = choice.IsChecked == true; Navigate(Section.Play); };
+            body.Children.Add(choice);
+        }
+        if (!own && !running) state = ServerCard(server, data);
+
+        void Folder(string label, string value, string hint, Action<string> set)
         {
             var input = new TextBox { Text = value, PlaceholderText = hint, MinHeight = 40, IsEnabled = !running,
                 VerticalContentAlignment = VerticalAlignment.Center };
@@ -84,10 +98,9 @@ public sealed partial class MainWindow
             Avalonia.Automation.AutomationProperties.SetName(input, label);
             Avalonia.Automation.AutomationProperties.SetName(browse, "Browse for " + label);
             body.Children.Add(Stack(7, Text(label, 14, Ivory, true), GridOf("*,10,Auto", input, new Border(), browse)));
-            return input;
         }
-        Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
-        Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
+        if (own) Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
+        if (own) Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
         PlayersSection(running);
 
@@ -103,18 +116,109 @@ public sealed partial class MainWindow
         var action = running
             ? Button("Stop", () => Run(Operation.PlayStop, "Stopping. Waiting for the game server to save…",
                 token => Processes.StopPlay(plan.Installed, setup.Instance, token), () => Navigate(Section.Play)), true)
-            : Button("Play", () => Run(Operation.Play, "Starting Sanctuary…", async token =>
+            : Button(state == GameServer.State.Ready || playMode == PlayRun.Mode.Join ? "Play" : "Set up and play", () => Run(Operation.Play, "Starting Sanctuary…", async token =>
             {
                 if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC client in Data Sources first.");
                 // Joining a friend runs only the client; the friend's PC runs the game.
                 if (data == "" && playMode != PlayRun.Mode.Join)
                     throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
                 var args = PlayRun.PlayArgs(setup.Instance, playMode, playAddress);
+                var joining = playMode == PlayRun.Mode.Join;
                 await setup.Verify(plan, token);
-                PlayRun.WriteConfig(setup.Instance, new(checkout, client, data, decomp), playMode == PlayRun.Mode.Join);
+                if (own) PlayRun.WriteConfig(setup.Instance, new(checkout, client, data, decomp), joining);
+                else
+                {
+                    var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
+                    try
+                    {
+                        await Task.Run(async () =>
+                        {
+                            if (joining) server.Unpack(token);
+                            else await server.Prepare(data, reporter, token);
+                        }, token);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // Draw the card again, now with the build log, and keep the message.
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (busy != null || closing || section != Section.Play) return;
+                            var text = message.Text;
+                            ShowPage(Step.Home);
+                            message.Text = text;
+                        }, Avalonia.Threading.DispatcherPriority.Background);
+                        throw;
+                    }
+                    PlayRun.WriteConfig(setup.Instance, new(server.Checkout, client, joining ? "" : data, joining ? "" : server.Decomp),
+                        joining, server.PythonExe);
+                }
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
         Footer(Button("Open logs", () => Navigate(Section.Logs)), action);
+    }
+
+    // What the player needs to know about the game server that TownPortal keeps.
+    GameServer.State ServerCard(GameServer server, string data)
+    {
+        if (playMode == PlayRun.Mode.Join || data == "") return GameServer.State.Ready;
+        GameServer.State state;
+        try { state = server.Check(data); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            body.Children.Add(Panel(Text(e.Message, 14, Amber)));
+            return GameServer.State.Missing;
+        }
+        var actions = Row(6);
+        if (File.Exists(server.BuildLog) && state != GameServer.State.Ready)
+            actions.Children.Add(Button("Open build log", () => Open(server.BuildLog)));
+        var building = state is GameServer.State.Missing or GameServer.State.Outdated;
+        if (building && buildTools == null) FindBuildTools();
+        if (building && buildTools is { Ready: false })
+        {
+            body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Amber, true),
+                Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
+                    "The tools are free, take several GB, and Windows asks for your permission. " +
+                    "Installing them accepts Microsoft's license terms.", 13, Muted),
+                Row(6, Button("Install build tools", () => Run(Operation.BuildTools, "Starting…", token =>
+                {
+                    var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
+                    return Task.Run(() => BuildTools.Install(server.Root, reporter, token), token);
+                }, () => { buildTools = null; Navigate(Section.Play); }), true),
+                    Button("License terms", () => Open(BuildTools.License)),
+                    Button("Check again", () => { buildTools = null; Navigate(Section.Play); })))));
+            return state;
+        }
+        if (state == GameServer.State.Ready)
+        {
+            if (!plan.Advanced) return state;
+            actions.Children.Add(Button("Build again", () => Run(Operation.ServerFiles, "Removing the old build…",
+                token => Task.Run(server.Reset, token), () => Navigate(Section.Play))));
+        }
+        var (title, detail) = state switch
+        {
+            GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs in Data Sources."),
+            GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets its source and builds it from your own game when you press the button below. " +
+                "This happens once, needs the internet and takes a few minutes."),
+            GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),
+            _ => ("The game server is ready", "Built on this PC from your own game.")
+        };
+        var card = Stack(6, Text(title, 16, state == GameServer.State.Ready ? Ivory : Amber, true), Text(detail, 13, Muted));
+        if (actions.Children.Count > 0) card.Children.Add(actions);
+        body.Children.Add(Panel(card));
+        return state;
+    }
+
+    async void FindBuildTools()
+    {
+        try { buildTools = await Task.Run(() => BuildTools.Find(CancellationToken.None)); }
+        catch (Exception e) { setup.Log.Fail(Operation.BuildTools, e); return; }
+        if (!buildTools.Ready && !closing && busy == null && section == Section.Play && plan.Page == Step.Home) ShowPage(Step.Home);
+    }
+
+    void Open(string target)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Exception e) { message.Text = e.Message; }
     }
 
     // Alone, hosting friends on a private network, or joining a friend's game.

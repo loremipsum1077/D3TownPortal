@@ -1,7 +1,7 @@
 # Developer packaging. Only the independent management target is included.
 param(
     [string]$Source = (Join-Path $PSScriptRoot '..\D3Sanctuary'),
-    [string]$AppVersion = '0.2.0',
+    [string]$AppVersion = '0.2.1',
     [string]$UpdateFeed = '',
     [string]$SigningKey = '',
     [string]$UpdatePublicKey = '',
@@ -26,6 +26,20 @@ try {
     if ($LASTEXITCODE) { throw 'Server configuration failed.' }
     & $cmake --build build/standalone --config Release --target d3sanctuary
     if ($LASTEXITCODE -or !(Test-Path build/standalone/Release/d3sanctuary.exe)) { throw 'Server build failed.' }
+
+    # Play's server files: Sanctuary's committed source and the guarded launcher.
+    # The game server itself is recovered code, so each player's PC builds it.
+    & $cmake -S (Join-Path $Source 'tools/d3-local-launch') -B build/launcher -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+    if ($LASTEXITCODE) { throw 'Launcher configuration failed.' }
+    & $cmake --build build/launcher --config Release
+    if ($LASTEXITCODE) { throw 'Launcher build failed.' }
+    if (git -C $Source status --porcelain) { Write-Warning 'D3Sanctuary has uncommitted changes. The server files hold its last commit only.' }
+    $serverFiles = Join-Path $PSScriptRoot 'build/standalone/server-files.zip'
+    Remove-Item -LiteralPath $serverFiles -ErrorAction SilentlyContinue
+    $programs = 'd3-local-launch.exe', 'loopback_guard.dll' | ForEach-Object { "--add-file=$(Join-Path $PSScriptRoot "build/launcher/Release/$_")" }
+    git -C $Source -c core.autocrlf=false archive --format=zip "--output=$serverFiles" '--prefix=bin/' @programs '--prefix=' HEAD
+    if ($LASTEXITCODE) { throw 'Packing the server files failed.' }
+
     if ($AppVersion -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') { throw 'Use a three-part application version.' }
     if ($UpdateFeed -and ((!$SigningKey -and !$UpdatePublicKey) -or ([uri]$UpdateFeed).Scheme -ne 'https' -or !$UpdateFeed.EndsWith('/'))) {
         throw 'Provide an HTTPS directory ending in / and a signing or public key for release builds.'

@@ -137,6 +137,46 @@ try
         Fails(() => PlayRun.WriteConfig(friend, new(Path.Combine(root, "a"), Path.Combine(root, "b.exe"), "", "")), "playing needs game data");
         Fails(() => PlayRun.WriteConfig(friend, new("", Path.Combine(root, "b.exe"), "", ""), joining: true), "joining needs the launcher");
 
+        File.WriteAllText(Path.Combine(instance, PlayRun.ConfigFile), "{\"Schema\":1,\"Python\":\"py\",\"GameServer\":\"old\",\"Launcher\":\"old\"}");
+        PlayRun.WriteConfig(instance, new(Path.Combine(root, "a"), Path.Combine(root, "b.exe"), Path.Combine(root, "c"), Path.Combine(root, "d")),
+            python: Path.Combine(root, "python.exe"));
+        var managed = File.ReadAllText(Path.Combine(instance, PlayRun.ConfigFile));
+        Expect(managed.Contains("python.exe") && !managed.Contains("old"), "managed server files replace a developer's programs");
+
+        // The managed game server: source sync, content digest and state.
+        static ZipArchive Zip(params (string Name, string Text)[] files)
+        {
+            var stream = new MemoryStream();
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
+                foreach (var (name, text) in files)
+                {
+                    using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                    writer.Write(text);
+                }
+            return new ZipArchive(stream);
+        }
+        var source = Path.Combine(root, "source");
+        GameServer.Sync(Zip(("top/a.txt", "one"), ("top/sub/b.txt", "two")), source, 1, default);
+        var kept = new DateTime(2020, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(Path.Combine(source, "a.txt"), kept);
+        File.WriteAllText(Path.Combine(source, "generated.inc"), "mine");
+        GameServer.Sync(Zip(("top/a.txt", "one"), ("top/c.txt", "new")), source, 1, default);
+        Expect(File.GetLastWriteTimeUtc(Path.Combine(source, "a.txt")) == kept, "unchanged source keeps its time");
+        Expect(File.ReadAllText(Path.Combine(source, "c.txt")) == "new" && !File.Exists(Path.Combine(source, "sub", "b.txt"))
+            && File.ReadAllText(Path.Combine(source, "generated.inc")) == "mine", "source update adds, removes and keeps generated files");
+        Fails(() => GameServer.Sync(Zip(("top/../../x.txt", "bad")), source, 1, default), "source outside its folder refused");
+        var digest = GameServer.Digest(Zip(("p/b", "2"), ("p/a", "1")), _ => true, 1);
+        Expect(digest == GameServer.Digest(Zip(("a", "1"), ("b", "2")), _ => true) && digest != GameServer.Digest(Zip(("a", "1"), ("b", "3")), _ => true),
+            "source digest depends on names and contents only");
+        Expect(digest == "e2cb7a5e828b2a312d5da6cda64ff26cd2b30f11751826412717d51976f8d425", "source digest matches tools/decomp_pin.py");
+        var game = Path.Combine(root, "switch game");
+        Directory.CreateDirectory(Path.Combine(game, "romfs"));
+        Expect(new GameServer(root).Check(Path.Combine(game, "romfs")) == GameServer.State.NoGame, "game server needs the game's program");
+        Directory.CreateDirectory(Path.Combine(game, "exefs"));
+        File.WriteAllText(Path.Combine(game, "exefs", "main"), "synthetic");
+        Expect(GameServer.Program(Path.Combine(game, "romfs")) == Path.Combine(game, "exefs", "main") && GameServer.Program(game) != null
+            && new GameServer(root).Check(game) == GameServer.State.Missing, "game's program found beside romfs");
+
         foreach (var run in new[] { "20261220-101500", "20261221-080000", "notes" })
             Directory.CreateDirectory(Path.Combine(instance, "logs", run));
         Expect(PlayRun.Runs(instance) is ["20261221-080000", "20261220-101500"], "runs newest first");
