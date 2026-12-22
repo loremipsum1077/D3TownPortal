@@ -10,7 +10,7 @@
 
 **Workspace manager for [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
 
-A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. Play needs the matching [D3Sanctuary release](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/RELEASES.md) unpacked, and the game server that you build once from your own copies with its `Build-GameServer.cmd`. A friend who only joins a game builds nothing.
+A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. You choose your PC client and your unpacked Switch 2.7.7 game; TownPortal gets everything else and [builds the game server](#the-game-server) on your PC the first time you play. A friend who only joins a game builds nothing.
 
 It does not bundle Diablo III, and it does not offer a public server.
 
@@ -187,7 +187,7 @@ After the first setup, TownPortal opens **Home**. The sidebar stays available as
 
 | Page | Actions |
 | --- | --- |
-| Play | Starts the login server, TLS front, game server, gateway and the PC client, shows each step as it starts, and stops them all when the game closes or you press **Stop**. It writes `play.json` in the workspace from the PC client and Switch game data in Data Sources and the two source checkouts you choose here. **Players** picks who plays: just you; **Host**, where up to three friends join this PC at one of its private network addresses (home network, or a private network such as Tailscale, ZeroTier or WireGuard; nothing is opened to the internet, and everyone signs in with an account and password from Accounts); or **Join a friend's game**, which runs only the game client, pointed at the host's address. |
+| Play | Starts the login server, TLS front, game server, gateway and the PC client, shows each step as it starts, and stops them all when the game closes or you press **Stop**. It writes `play.json` in the workspace from the PC client and Switch game data in Data Sources. The first time, and after an update that needs it, it also [builds the game server](#the-game-server). **Players** picks who plays: just you; **Host**, where up to three friends join this PC at one of its private network addresses (home network, or a private network such as Tailscale, ZeroTier or WireGuard; nothing is opened to the internet, and everyone signs in with an account and password from Accounts); or **Join a friend's game**, which runs only the game client, pointed at the host's address. |
 | Accounts | Lists the local accounts and their heroes with class, level, hardcore and last played time. Reading is safe while the game runs. Creates, renames and deletes accounts and sets or removes their passwords, so friends can sign in on the game's login page as themselves. Passwords go to the server over standard input and are stored only as salted hashes. Deleting an account also deletes its heroes and waits until play has stopped. |
 | Seasons & events | Turns on the game's own season and event switches for this workspace: the season number and state, the Darkening of Tristram, community event buffs (bonus experience, gold and legendary find, double goblins, bounty bags, blood shards and keystones, Royal Grandeur, Legacy of Nightmares) and season themes. They are saved by `d3sanctuary settings` and used the next time Play starts the game server. |
 | Logs | Shows each play run's log per program (the ten newest runs are kept) and creates a bug report zip with paths and names replaced. Read the zip before you share it. |
@@ -206,6 +206,20 @@ Save changes before leaving an editor. Switching pages discards unapplied edits.
 
 Settings are under `%LOCALAPPDATA%\D3TownPortal`. The default workspace keeps `setup-v1.json` and `instances\default`. The workspace list and active ID live in `workspaces-v1.json`. Other profiles live under `instances\<id>` and configuration snapshots under `backups\<id>`. The first run imports earlier `sources.json` and `executable.txt` choices when available. Keep this folder private. Never remove instance lock files to force a restart.
 
+## The game server
+
+The game server is recovered game code, so it is never part of a download. TownPortal builds it on your PC, from public source and the tables in your own Switch game, when you press **Set up and play**. It needs:
+
+- your unpacked Switch 2.7.7 game with both `exefs` and `romfs`,
+- the internet and 2 GB of free disk space for the first build,
+- Microsoft's free C++ build tools with Clang. If they are missing, Play shows **Install build tools**, which starts Microsoft's own signed installer. Windows asks for your permission, and the download is several GB.
+
+TownPortal gets the NSDiablo3Decomp source at a fixed commit, Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.
+
+Everything is in `%LOCALAPPDATA%\D3TownPortal\game-server`, shared by all workspaces, with `build.log` for the last build. It holds files made from your game, so keep it private. You can delete the folder while TownPortal is closed; the next Play makes it again. Heroes are kept elsewhere.
+
+In **Advanced mode**, **Use my own server folders** on the Play page runs a server you built in your own D3Sanctuary and NSDiablo3Decomp checkouts instead.
+
 ## Troubleshooting and sharing a report
 
 Open **Logs & support** from the sidebar, including during first setup. Leave it open while retrying an action. Filter by severity or search the event titles and suggested fixes. Select a row and choose **Copy event** to share just that result.
@@ -220,13 +234,13 @@ Each workspace keeps up to 500 events in the viewer. Local event files under `lo
 
 See [Windows releases](RELEASING.md) for GitHub Actions, required Sanctuary source, signing and draft releases.
 
-This repository contains source code. Packaging requires PowerShell 7, Windows x64, the .NET 10 SDK, CMake 3.20+, Visual Studio Desktop development with C++, and a trusted D3Sanctuary checkout. Place the two repositories side by side or pass `-Source` to the script.
+This repository contains source code. Packaging requires PowerShell 7, Windows x64, the .NET 10 SDK, Git, CMake 3.20+, Visual Studio Desktop development with C++, and a trusted D3Sanctuary checkout. Place the two repositories side by side or pass `-Source` to the script.
 
 ```powershell
 .\Build.ps1 -Test
 ```
 
-The script builds the native `d3sanctuary` target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
+The script packs the checkout's last commit and its guarded launcher as Play's server files, builds the native `d3sanctuary` target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
 
 A local development build verifies `D3TownPortal.exe` and its signed `update.json` manifest and writes `SHA256SUMS` in `dist`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.2.1 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
 

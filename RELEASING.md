@@ -8,6 +8,8 @@ Development builds default to D3Sanctuary commit `1375efb06d555b0d585a43e15619ef
 
 Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkout, including the automated tests and an offline package smoke test. The optional interactive Windows tray test remains local. CI artifacts expire after seven days. Ordinary builds use a disposable development key. Use the signed draft assets for distribution.
 
+The package also carries that commit's source and its guarded launcher, which Play uses to build the game server on the player's PC. The NSDiablo3Decomp commit it builds with is pinned in `src/GameServer.cs`. When Sanctuary needs a newer one, run `python tools/decomp_pin.py <checkout> <commit>` and copy both values there. Before a release, run `D3TownPortal.exe --build-game-server <new folder> <Switch 2.7.7 folder>` on a PC with the game and check that it exits with 0.
+
 ## Configure releases
 
 `./tools/New-ReleaseKey.ps1 -KeyFile <new file outside this folder>` does steps 1 to 3 with PowerShell 7 and a signed-in GitHub CLI, and points the update feed at this repository's latest release. Run it once and back up the key file: without it, installed copies cannot accept later updates.

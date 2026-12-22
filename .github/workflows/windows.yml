@@ -46,7 +46,7 @@ jobs:
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
           $release = ''
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            # Play needs the matching D3Sanctuary package, so a release bundles a tagged server.
+            # A release bundles a tagged server, so its source is easy to find.
             $tags = git ls-remote --tags "https://github.com/$env:GITHUB_REPOSITORY_OWNER/D3Sanctuary"
             if ($LASTEXITCODE) { throw 'Could not list the D3Sanctuary tags.' }
             foreach ($line in $tags) {
@@ -150,4 +150,4 @@ jobs:
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" D3TownPortal.exe update.json SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TownPortal $GITHUB_REF_NAME" \
-            --generate-notes --notes "Windows x64 build with the D3Sanctuary $RELEASE server, built from [its source](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/tree/$SANCTUARY). To play, also get the [D3Sanctuary $RELEASE package](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/releases/tag/$RELEASE). It holds no game files. Gameplay is still in development."
+            --generate-notes --notes "Windows x64 build with the D3Sanctuary $RELEASE server, built from [its source](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/tree/$SANCTUARY). It holds no game files. To play, choose your own PC client and unpacked Switch 2.7.7 game; TownPortal builds the game server on your PC. Gameplay is still in development."
