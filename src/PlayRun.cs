@@ -174,6 +174,7 @@ public static class PlayRun
         "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
         "decomp_missing" => "The game server's source was not found. Press Play again to restore it, or check your own folders.",
         "program_missing" => $"A program is missing: {service ?? "unknown"}. Press Play again to restore it. If you use your own server folders, run Build-GameServer.cmd there first.",
+        "game_server_outdated" => "The game server is out of date. Press Play again to update it. For your own server folders, run Build-GameServer.cmd there first.",
         "tables_failed" => "Making the message tables failed. Open Logs for details.",
         "port_in_use" => $"Another program uses the {Program(service ?? "")} port. Close it and start again.",
         "service_failed" => $"The {Program(service ?? "")} stopped unexpectedly. Open Logs for details.",
