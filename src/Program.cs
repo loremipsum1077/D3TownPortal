@@ -35,14 +35,45 @@ public sealed class App : Application
                 var plan = new Plan();
                 setup.Prepare(plan, new Progress<string>(), CancellationToken.None).GetAwaiter().GetResult();
                 Processes.CheckData(plan.Installed, setup.Instance, "", CancellationToken.None).GetAwaiter().GetResult();
+                var server = new GameServer(temp.FullName);
+                server.Unpack(CancellationToken.None);
+                if (!new[] { "bin/d3-local-launch.exe", "bin/loopback_guard.dll", "game/link_server.py", "tools/Build-GameServer.ps1" }
+                    .All(f => File.Exists(Path.Combine(server.Checkout, f)))) return 1;
                 return setup.Verify(setup.Load(), CancellationToken.None).GetAwaiter().GetResult() == "stopped" ? 0 : 1;
             }
             catch { return 1; }
             finally { temp.Delete(true); }
         }
+        if (args is ["--build-game-server", var folder, var game])
+        {
+            // The same setup as Play's button, without a window, for tests on a PC with the game.
+            try
+            {
+                var steps = new ConsoleSteps();
+                new GameServer(Path.GetFullPath(folder)).Prepare(game, steps, CancellationToken.None).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception e) { Console.WriteLine(e.Message); return 1; }
+        }
+        if (args is ["--check-build-tools", var scratch])
+        {
+            // Finds the compiler and checks Microsoft's installer. Installs nothing.
+            try
+            {
+                Console.WriteLine(BuildTools.Find(CancellationToken.None).GetAwaiter().GetResult());
+                Console.WriteLine(Path.GetFileName(BuildTools.FetchInstaller(Path.GetFullPath(scratch), CancellationToken.None).GetAwaiter().GetResult()));
+                return 0;
+            }
+            catch (Exception e) { Console.WriteLine(e.Message); return 1; }
+        }
         using var mutex = new Mutex(true, "Local\\D3TownPortal.Desktop", out var first);
         if (!first) return DesktopActivation.Notify(DesktopActivation.Channel) ? 0 : 1;
         return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    }
+
+    sealed class ConsoleSteps : IProgress<string>
+    {
+        public void Report(string value) => Console.WriteLine($"{DateTime.Now:T}  {value}");
     }
 
     public override void Initialize()

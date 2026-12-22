@@ -30,6 +30,9 @@ public sealed class Plan : DataConfig
     public bool Complete { get; set; }
     public bool QuickReview { get; set; }
     public bool Advanced { get; set; }
+    // Play runs a game server that the developer built in their own folders.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool OwnServer { get; set; }
 
     public Plan Copy() => (Plan)MemberwiseClone();
 }
