@@ -166,7 +166,7 @@ public static class PlayRun
         "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
         "decomp_missing" => "The NSDiablo3Decomp checkout was not found. Check the folder below.",
         "program_missing" => $"A program is missing: {service ?? "unknown"}. Run Build-GameServer.cmd in the D3Sanctuary folder first, or choose the right folder below.",
-        "game_server_outdated" => "The game server is older than the D3Sanctuary folder. Run Build-GameServer.cmd in that folder, then Play again.",
+        "game_server_outdated" => "The game server is out of date. Press Play again to update it. For your own server folders, run Build-GameServer.cmd there first.",
         "tables_failed" => "Making the message tables failed. Open Logs for details.",
         "port_in_use" => $"Another program uses the {Program(service ?? "")} port. Close it and start again.",
         "service_failed" => $"The {Program(service ?? "")} stopped unexpectedly. Open Logs for details.",
