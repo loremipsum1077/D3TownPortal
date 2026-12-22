@@ -1,7 +1,7 @@
 # Developer packaging. Only the independent management target is included.
 param(
     [string]$Source = (Join-Path $PSScriptRoot '..\D3Sanctuary'),
-    [string]$AppVersion = '0.2.0',
+    [string]$AppVersion = '0.2.1',
     [string]$UpdateFeed = '',
     [string]$SigningKey = '',
     [string]$UpdatePublicKey = '',

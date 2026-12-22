@@ -10,11 +10,15 @@
 
 **Workspace manager for [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
 
-A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. Play needs the matching [D3Sanctuary release](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/RELEASES.md) unpacked, and the game server that you build once from your own copies with its `Build-GameServer.cmd`. A friend who only joins a game builds nothing.
+A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. Play needs the matching [D3Sanctuary release](https://github.com/loremipsum1077/D3Sanctuary/blob/main/docs/RELEASES.md) unpacked, and the game server that you build from your own copies with **Build game server** on the Play page, once and again after each D3Sanctuary update. A friend who only joins a game builds nothing.
 
 It does not bundle Diablo III, and it does not offer a public server.
 
-## What’s new in 0.2.0
+## What’s new in 0.2.1
+
+- **Build game server** on the Play page builds the game server, and Play says when it is out of date.
+
+## Added in 0.2.0
 
 - **Play** starts the local servers and your PC client and stops them when the game closes. Choose **Host** or **Join** to play with friends on a home network or a private network such as Tailscale.
 - **Accounts** lists the local accounts and heroes, and manages names and passwords. **Logs** shows each run and writes a bug report with paths and names taken out.
@@ -228,7 +232,7 @@ This repository contains source code. Packaging requires PowerShell 7, Windows x
 
 The script builds the native `d3sanctuary` target with the static MSVC runtime, restores Avalonia dependencies, runs the requested tests and publishes `dist\D3TownPortal.exe`. It checks the packaged executable with `--verify-package` in a temporary profile. Exit code 0 means installation and diagnostics passed. Use `-NoRestore` only after restoring packages. Build outputs are ignored by Git.
 
-A local development build verifies `D3TownPortal.exe` and its signed `update.json` manifest and writes `SHA256SUMS` in `dist`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.2.1 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
+A local development build verifies `D3TownPortal.exe` and its signed `update.json` manifest and writes `SHA256SUMS` in `dist`. Keep a copy of an older launcher outside `dist` and build a newer one with `./Build.ps1 -AppVersion 0.2.2 -NoRestore` to exercise folder updates. Use three numeric version components and increase the version for each release. The development key is generated once at `local/update-dev.pk8` and ignored by Git. Keep it private. Replacing it changes which packages existing builds accept.
 
 For public distribution use a dedicated RSA key of at least 3072 bits in PKCS#8 DER format outside the checkout. Provide its path via `-SigningKey` and a stable HTTPS directory ending in a slash via `-UpdateFeed`. Use direct HTTPS files or a public GitHub Releases download URL. Redirects are restricted to GitHub release hosts. Publish the executable first and the matching manifest last. Keep the same signing key for future versions. Distribute the initial trusted build separately when switching from development to public keys.
 

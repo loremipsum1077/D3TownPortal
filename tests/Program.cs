@@ -83,6 +83,10 @@ try
         var failed = PlayRun.Parse(head + "\"ok\":false,\"code\":\"service_failed\",\"state\":\"stopped\",\"playable\":false,\"service\":\"game\"}");
         Expect(failed is { Terminal: true, Ok: false, Code: "service_failed", Service: "game" }, "play terminal failure");
         Expect(PlayRun.Explain("service_failed", "game").Contains("game server"), "play failure explained");
+        Expect(PlayRun.Explain("game_server_outdated", "game").Contains("Build game server"), "old game server explained");
+        Expect(PlayRun.BuildArguments(@"C:\My Games\D3", @"C:\Decomp\") ==
+            "/d /k \"\"C:\\My Games\\D3\\Build-GameServer.cmd\" -Decomp \"C:\\Decomp\"\"", "game server build command");
+        Fails(() => PlayRun.BuildArguments("", @"C:\Decomp"), "build needs the folders");
         Fails(() => PlayRun.Parse("{\"schema\":1,\"command\":\"start\",\"code\":\"started\",\"ok\":true}"), "play rejects other commands");
         Fails(() => PlayRun.Parse("not json"), "play rejects garbage");
 

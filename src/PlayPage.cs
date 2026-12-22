@@ -89,6 +89,20 @@ public sealed partial class MainWindow
         Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
         Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
+        if (!running && playMode != PlayRun.Mode.Join)
+            body.Children.Add(Stack(7, Button("Build game server", () =>
+            {
+                try
+                {
+                    var arguments = PlayRun.BuildArguments(checkout, decomp);
+                    if (!File.Exists(PlayRun.BuildScript(checkout)))
+                        throw new InvalidDataException("That D3Sanctuary folder has no Build-GameServer.cmd. Choose an unpacked release.");
+                    Process.Start(new ProcessStartInfo("cmd.exe", arguments) { UseShellExecute = true, WorkingDirectory = checkout })?.Dispose();
+                    message.Text = "Building in its own window. Choose Play when it says Done.";
+                }
+                catch (Exception ex) { message.Text = ex.Message; }
+            }), Text("Needed once, and again after the D3Sanctuary folder is updated. It uses your own files and takes a few minutes.", 13, Muted)));
+
         PlayersSection(running);
 
         if (playLines.Count > 0)
