@@ -47,7 +47,7 @@ Follow [Extract the 2.7.7 update with hactool](https://github.com/loremipsum1077
 ### Prepare the original games
 
 - **PC game 1.0.8.16603.** Battle.net installs only the current version, so you need an installation that you kept from that time. Choose the folder that holds `Diablo III.exe`. TownPortal plays a copy of it.
-- **PS3 game.** It must be the European disc, BLES01921, version 01.00, without an update. Copy the files out of your disc, so that you have a folder with `PS3_GAME` in it. Then decrypt `PS3_GAME\USRDIR\EBOOT.BIN`, for example with **Decrypt PS3 Binaries** in [RPCS3](https://rpcs3.net), and save the result beside it as `EBOOT.ELF`.
+- **PS3 game.** It must be the European disc, BLES01921, version 01.00, without an update. Copy the files out of your disc, so that you have a folder with `PS3_GAME` in it. Then decrypt `PS3_GAME\USRDIR\EBOOT.BIN` with **Decrypt PS3 Binaries** in [RPCS3](https://rpcs3.net). It puts the result, `EBOOT.elf`, beside it, where TownPortal looks for it.
 
 The original game has no **Host** or **Join** yet. You make its heroes on the Play page.
 
