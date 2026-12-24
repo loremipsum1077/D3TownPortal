@@ -111,6 +111,12 @@ public sealed partial class MainWindow
 
     async Task Stop(CancellationToken token)
     {
+        if (playing && plan.Edition == Edition.Original && child is { } original)
+        {
+            VanillaServer.Stop(original);
+            await original.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(60), token);
+            return;
+        }
         await setup.Verify(plan, token);
         if (playing) await Processes.StopPlay(plan.Installed, setup.Instance, token);
         else await Processes.Cli(plan.Installed, setup.Instance, "stop", token);

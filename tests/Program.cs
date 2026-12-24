@@ -436,6 +436,24 @@ try
         Expect(GameChoice.Ready(choice), $"Switch game from {(part == "" ? "its own folder" : part)}");
     }
     Directory.Delete(Path.Combine(switchGame, "exefs"), true);
+
+    // The original game asks for two other folders, and the current game's folders do not count for it.
+    files = GameChoice.Files(Edition.Original);
+    var currentPc = choice.Pc;
+    choice.Edition = Edition.Original;
+    Expect(files.All(f => GameChoice.Problem(f, choice) == f.Missing) && !GameChoice.Ready(choice) && !GameChoice.Ready(choice, joining: true),
+        "the original game needs its own two folders");
+    Refuses(0, switchGame, "1.0.8", "another folder is not the original PC game");
+    var otherPc = Directory.CreateDirectory(PathOf("other original")).FullName;
+    File.WriteAllText(Path.Combine(otherPc, "Diablo III.exe"), "synthetic");
+    Refuses(0, otherPc, "1.0.8.16603", "original PC game of another version");
+    var disc = Directory.CreateDirectory(PathOf("disc")).FullName;
+    Refuses(1, disc, "PS3_GAME", "a folder without a PS3 game");
+    File.WriteAllText(Path.Combine(disc, "Diablo.iso"), "synthetic");
+    Refuses(1, disc, "still packed (Diablo.iso)", "packed PS3 game");
+    Directory.CreateDirectory(Path.Combine(disc, "PS3_GAME", "USRDIR", "CPKs"));
+    Refuses(1, disc, "not complete", "PS3 game without its archives");
+    Expect(choice.OriginalPc == "" && choice.OriginalPs3 == "" && choice.Pc == currentPc, "refused original folders change nothing");
     Fixture("games/old/Diablo III.exe");
     File.WriteAllText(PathOf("games/old/.build.info"), $"Active|Build Key|Version\n1|{buildId}|1.0");
     Fixture("games/other/romfs/CPKs/Common.cpk");
@@ -971,6 +989,18 @@ try
     Click("Cancel");
     Expect(ui.Load().Platform == "None", "cancel discovered selection leaves setup unchanged");
     Expect(Find("Set up  →") == null && HasText("Switch game"), "setup waits for both games and names them");
+    void Version(string title)
+    {
+        window.GetVisualDescendants().OfType<RadioButton>().Single(o => o.GroupName == "Versions" &&
+            Avalonia.Automation.AutomationProperties.GetName(o)!.StartsWith(title)).IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+    }
+    Version("Original");
+    Expect(ui.Load().Edition == Edition.Original && HasText("PS3 game") && !HasText("Switch game") && Find("Set up  →") == null &&
+        Find("Find games") == null, "the original game asks for its own two games");
+    Capture("welcome-original");
+    Version("Current");
+    Expect(ui.Load().Edition == Edition.Current && HasText("Switch game") && !HasText("PS3 game"), "the version can be changed back");
     Click("More setup options");
     Click("Check & continue");
     Wait(() => Find("Skip PC") != null, "client screen");
@@ -983,6 +1013,18 @@ try
     Click("Finish setup");
     Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
     Expect(HasText("Choose your games to play") && Find("Choose games") != null, "home asks for the missing games");
+    Click("Choose games");
+    Version("Original");
+    Expect(HasText("PS3 game") && !HasText("Players") && !HasText("Accounts"), "Play shows only what the original game has");
+    Capture("play-original");
+    Click("Home");
+    Wait(() => HasText("2 of 2 ready"), "home for the original game");
+    Expect(HasText("PS3 game") && !HasText("Custom packs (optional)"), "home shows the original game's folders");
+    Capture("home-original");
+    Click("Choose games");
+    Version("Current");
+    Click("Home");
+    Wait(() => HasText("2 of 2 ready"), "home for the current game again");
     Capture("dashboard");
     RadioButton Player(string name) => window.GetVisualDescendants().OfType<RadioButton>()
         .Single(b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith(name) == true);

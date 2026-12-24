@@ -12,7 +12,8 @@ namespace TownPortal;
 // logs and list the saved heroes.
 public sealed partial class MainWindow
 {
-    bool playing, playReady, focusPlayers;
+    bool playing, playReady;
+    string? focusTiles;
     string playState = "";
     string? playError;
     readonly List<string> playLines = [];
@@ -48,7 +49,27 @@ public sealed partial class MainWindow
         if (running || playError != null)
         {
             playStatus = Text(running ? playState : playError!, 16, playError != null && !running ? Warning : playReady ? Good : Bright, true);
-            body.Children.Add(Panel(running && playMode == PlayRun.Mode.Alone ? Stack(6, playStatus, Text(SignIn, 14, Bright)) : playStatus));
+            body.Children.Add(Panel(running && playMode == PlayRun.Mode.Alone && plan.Edition == Edition.Current ? Stack(6, playStatus, Text(SignIn, 14, Bright)) : playStatus));
+        }
+
+        SectionTitle("Version");
+        EditionTiles(!running);
+        if (plan.Edition == Edition.Original)
+        {
+            SectionTitle("Game files");
+            var games = GameFiles(!running);
+            if (games || running)
+            {
+                VanillaPlay(running);
+                return;
+            }
+            GameHelp();
+            var play = Button("Play", () => { }, true);
+            play.IsEnabled = false;
+            play.FontSize = 17;
+            play.Padding = new Thickness(40, 10);
+            Footer(new Border(), play);
+            return;
         }
 
         var client = plan.Pc == "" ? "" : PlayRun.ClientExe(plan.Pc);
@@ -57,7 +78,7 @@ public sealed partial class MainWindow
         SectionTitle("Game files");
         var ready = GameFiles(!running, playMode == PlayRun.Mode.Join);
         if (!ready && playMode != PlayRun.Mode.Join)
-            body.Children.Add(Row(8, FindGames(), Link("How to unpack the Switch game", () => Open(GameChoice.UnpackHelp))));
+            GameHelp();
 
         var server = new GameServer(setup.Home);
         var own = plan.Advanced && plan.OwnServer;
@@ -239,6 +260,41 @@ public sealed partial class MainWindow
         catch (Exception e) { message.Text = e.Message; }
     }
 
+    // One choice out of a few, side by side.
+    Grid Tiles<T>(string group, (T Value, string Title, string Detail)[] options, T current, bool enabled, Action<T> choose)
+    {
+        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",12,", options.Select(_ => "*"))) };
+        for (var i = 0; i < options.Length; i++)
+        {
+            var (value, title, detail) = options[i];
+            var chosen = Equals(value, current);
+            var option = new RadioButton
+            {
+                Content = Stack(2, Text(title, 15, Bright, true), Text(detail, 13, Muted)), GroupName = group, IsChecked = chosen,
+                IsEnabled = enabled, Padding = new Thickness(8, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Top, VerticalContentAlignment = VerticalAlignment.Top
+            };
+            Avalonia.Automation.AutomationProperties.SetName(option, $"{title}. {detail}");
+            option.IsCheckedChanged += (_, _) =>
+            {
+                if (option.IsChecked != true || chosen) return;
+                focusTiles = option.IsFocused ? group : null;
+                choose(value);
+            };
+            // The page is drawn again for each choice. Keep the keyboard where it was.
+            if (chosen && focusTiles == group)
+            {
+                focusTiles = null;
+                option.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => option.Focus(Avalonia.Input.NavigationMethod.Tab));
+            }
+            var tile = Panel(option, chosen);
+            tile.Padding = new Thickness(14, 8, 14, 14);
+            Grid.SetColumn(tile, i * 2);
+            tiles.Children.Add(tile);
+        }
+        return tiles;
+    }
+
     // Alone, hosting friends on a private network, or joining a friend's game.
     void PlayersSection(bool running)
     {
@@ -249,35 +305,12 @@ public sealed partial class MainWindow
             (PlayRun.Mode.Host, "Host", "Friends join this PC."),
             (PlayRun.Mode.Join, "Join", "Play in a friend's game.")
         };
-        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*") };
-        foreach (var (mode, title, detail) in modes)
+        body.Children.Add(Tiles("Players", modes, playMode, !running, mode =>
         {
-            var chosen = playMode == mode;
-            var option = new RadioButton
-            {
-                Content = Stack(2, Text(title, 15, Bright, true), Text(detail, 13, Muted)), GroupName = "Players", IsChecked = chosen,
-                IsEnabled = !running, Padding = new Thickness(8, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Top, VerticalContentAlignment = VerticalAlignment.Top
-            };
-            Avalonia.Automation.AutomationProperties.SetName(option, $"{title}. {detail}");
-            option.IsCheckedChanged += (_, _) =>
-            {
-                if (option.IsChecked != true || playMode == mode) return;
-                playMode = mode;
-                playAddress = "";
-                focusPlayers = option.IsFocused;
-                Navigate(Section.Play);
-            };
-            // The page is drawn again for each choice. Keep the keyboard where it was.
-            if (chosen && focusPlayers)
-                option.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => option.Focus(Avalonia.Input.NavigationMethod.Tab));
-            var tile = Panel(option, chosen);
-            tile.Padding = new Thickness(14, 8, 14, 14);
-            Grid.SetColumn(tile, (int)mode * 2);
-            tiles.Children.Add(tile);
-        }
-        focusPlayers = false;
-        body.Children.Add(tiles);
+            playMode = mode;
+            playAddress = "";
+            Navigate(Section.Play);
+        }));
         if (playMode == PlayRun.Mode.Host)
         {
             var addresses = PlayRun.LocalAddresses();

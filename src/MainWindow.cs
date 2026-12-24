@@ -104,6 +104,8 @@ public sealed partial class MainWindow : Window
             if (plan.Complete && plan.Page == Step.Home)
                 section = preferences.Start switch
                 {
+                    // These pages are about the current game's data.
+                    StartPage.Sources or StartPage.Packs or StartPage.Coverage when plan.Edition == Edition.Original => Section.Home,
                     StartPage.Sources => Section.Sources,
                     StartPage.Packs => Section.Packs,
                     StartPage.Coverage => Section.Coverage,
@@ -172,7 +174,8 @@ public sealed partial class MainWindow : Window
             return;
         }
         // Choosing the games is the whole setup. The other steps are for people who want another installation or data.
-        string[] names = step == Step.Welcome ? ["Choose your games", "Play"] : ["Your games", "Installation", "PC client", "Game data", "Review"];
+        string[] names = step == Step.Welcome ? ["Choose your games", "Play"]
+            : plan.Edition == Edition.Original ? ["Your games", "Installation"] : ["Your games", "Installation", "PC client", "Game data", "Review"];
         for (var i = 0; i < names.Length; i++)
         {
             var active = (int)step == i;
@@ -198,10 +201,12 @@ public sealed partial class MainWindow : Window
     {
         Heading("Setup guide", "Set up Diablo III",
             "Choose the games you own. TownPortal only reads them, and gets or builds everything else on this PC.");
+        SectionTitle("Which Diablo III?");
+        EditionTiles(true);
         SectionTitle("Your games");
         var ready = GameFiles(true);
-        body.Children.Add(Row(8, FindGames(), Link("How to unpack the Switch game", () => Open(GameChoice.UnpackHelp))));
-        if (!ready && GameChoice.Ready(plan, joining: true))
+        GameHelp();
+        if (!ready && plan.Edition == Edition.Current && GameChoice.Ready(plan, joining: true))
             body.Children.Add(Panel(GridOf("*,12,Auto", Stack(3, Text("Only joining a friend’s game?", 15, Bright, true),
                 Text("You only need the PC game. Your friend’s PC runs the rest.", 13, Muted)), new Border(),
                 Button("Set up to join", () => { playMode = PlayRun.Mode.Join; FinishSetup(); }))));
@@ -216,7 +221,9 @@ public sealed partial class MainWindow : Window
         plan.Complete = false;
         Save();
         var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-        Run(Operation.Setup, "Preparing your workspace…", token => Task.Run(() => setup.Prepare(plan, reporter, token), token), () =>
+        Run(Operation.Setup, "Preparing your workspace…", token => Task.Run(() =>
+            // The original game does not use the current game's folders, so they cannot be in its way.
+            setup.Prepare(plan, reporter, token, checkSources: plan.Edition == Edition.Current), token), () =>
         {
             section = GameChoice.Ready(plan, playMode == PlayRun.Mode.Join) ? Section.Play : Section.Home;
             ShowPage(Step.Home);
@@ -298,7 +305,7 @@ public sealed partial class MainWindow : Window
             Text(setup.DefaultFolder, 14, Muted))));
         body.Children.Add(Text("Your private instance stays separate from the game installation.", 14, Muted));
         Footer(Button("Back", () => ShowPage(Step.Welcome)), Button("Check & continue  →", () =>
-            Check(() => setup.CheckInstall(plan), Step.Client), true));
+            Check(() => setup.CheckInstall(plan), plan.Edition == Edition.Original ? Step.Welcome : Step.Client), true));
     }
 
     void Client()

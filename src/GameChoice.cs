@@ -9,7 +9,9 @@ namespace TownPortal;
 // needs. Kept free of UI so the checks can test it.
 public static class GameChoice
 {
-    public const string UnpackHelp = "https://github.com/loremipsum1077/D3TownPortal#unpack-your-switch-game";
+    const string Readme = "https://github.com/loremipsum1077/D3TownPortal#";
+    public const string UnpackHelp = Readme + "unpack-your-switch-game";
+    public const string OriginalHelp = Readme + "prepare-the-original-games";
 
     // One folder that a version needs. Check and Choose throw words for the player.
     public sealed record GameFile(string Label, string Missing, Func<Plan, string> Folder, Func<Plan, string> Check, Action<Plan, string> Choose);
@@ -36,11 +38,39 @@ public static class GameChoice
             })
     ];
 
-    public static GameFile[] Files(Edition edition) => Current;
+    static readonly GameFile[] Original =
+    [
+        new("PC game 1.0.8", "Diablo III for Windows, version 1.0.8.16603. Choose the folder that holds Diablo III.exe.",
+            p => p.OriginalPc, p => VanillaServer.CheckPc(p.OriginalPc), (p, folder) =>
+            {
+                folder = Around(folder, f => File.Exists(Path.Combine(f, "Diablo III.exe")));
+                VanillaServer.CheckPc(folder);
+                p.OriginalPc = folder;
+            }),
+        new("PS3 game", "The European disc, BLES01921, unpacked and decrypted. Choose the folder that holds PS3_GAME.",
+            p => p.OriginalPs3, p => VanillaServer.CheckPs3(p.OriginalPs3), (p, folder) =>
+            {
+                folder = Path.TrimEndingDirectorySeparator(folder);
+                var image = Directory.EnumerateFiles(folder).Select(Path.GetFileName)
+                    .FirstOrDefault(f => Path.GetExtension(f)!.ToLowerInvariant() is ".iso" or ".pkg");
+                if (image != null && !Directory.Exists(Path.Combine(folder, "PS3_GAME")))
+                    throw new InvalidDataException($"This game is still packed ({image}). Unpack it first, then choose the folder that holds PS3_GAME.");
+                VanillaServer.CheckPs3(folder);
+                p.OriginalPs3 = folder;
+            })
+    ];
 
-    // Joining a friend runs only the client, which is the first file.
+    public static readonly (Edition Edition, string Title, string Detail)[] Editions =
+    [
+        (Edition.Current, "Current Diablo III", "The Battle.net game, 2.8.0. Needs your PC game and your Switch 2.7.7 game."),
+        (Edition.Original, "Original Diablo III", "The 2013 game before Reaper of Souls, 1.0.8. Needs your PC 1.0.8 game and your PS3 game.")
+    ];
+
+    public static GameFile[] Files(Edition edition) => edition == Edition.Original ? Original : Current;
+
+    // Joining a friend runs only the client, which is the first file. The original game cannot join yet.
     public static bool Ready(Plan plan, bool joining = false) =>
-        (joining ? Files(plan.Edition)[..1] : Files(plan.Edition)).All(file => Problem(file, plan) == null);
+        (joining && plan.Edition == Edition.Current ? Files(plan.Edition)[..1] : Files(plan.Edition)).All(file => Problem(file, plan) == null);
 
     // Why a folder cannot be used yet, or null.
     public static string? Problem(GameFile file, Plan plan)
@@ -54,12 +84,14 @@ public static class GameChoice
         }
     }
 
-    static string LocatePc(string folder)
+    // People also choose a folder inside the game, or the folder around it.
+    static string Around(string folder, Func<string, bool> isGame)
     {
         folder = Path.TrimEndingDirectorySeparator(folder);
-        return new[] { folder, Path.GetDirectoryName(folder) ?? folder, Path.Combine(folder, "Diablo III") }
-            .FirstOrDefault(f => File.Exists(Path.Combine(f, ".build.info"))) ?? folder;
+        return new[] { folder, Path.GetDirectoryName(folder) ?? folder, Path.Combine(folder, "Diablo III") }.FirstOrDefault(isGame) ?? folder;
     }
+
+    static string LocatePc(string folder) => Around(folder, f => File.Exists(Path.Combine(f, ".build.info")));
 
     static string CheckPc(string folder)
     {
@@ -102,6 +134,21 @@ public sealed partial class MainWindow
 {
     // Why the last chosen folder was refused, by its label.
     readonly Dictionary<string, string> refused = [];
+
+    void EditionTiles(bool enabled) => body.Children.Add(Tiles("Versions", GameChoice.Editions, plan.Edition, enabled, edition =>
+    {
+        plan.Edition = edition;
+        refused.Clear();
+        playError = null;
+        playLines.Clear();
+        if (plan.Page == Step.Home) Navigate(Section.Play);
+        else { Changed(); ShowPage(plan.Page); }
+    }));
+
+    // How to get the folders that are still missing.
+    void GameHelp() => body.Children.Add(plan.Edition == Edition.Original
+        ? Row(8, Link("How to prepare these two games", () => Open(GameChoice.OriginalHelp)))
+        : Row(8, FindGames(), Link("How to unpack the Switch game", () => Open(GameChoice.UnpackHelp))));
 
     // The folders that the chosen version needs, each with one button.
     // Returns true when every folder can be used.
