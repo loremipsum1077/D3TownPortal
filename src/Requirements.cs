@@ -51,11 +51,11 @@ public record Requirements(Requirement Server, Requirement Instance, Requirement
             }
         }
         token.ThrowIfCancellationRequested();
-        var client = Requirement.Inspect("PC client", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
-        var console = Requirement.Inspect("Console data", () => plan.ConsoleSummary(token),
+        var client = Requirement.Inspect("PC game", () => Sources.CheckPc(plan.Pc), plan.Pc != "");
+        var console = Requirement.Inspect(plan.Platform == "PS4" ? "PS4 game data" : plan.Platform == "Loose" ? "Loose game data" : "Switch game", () => plan.ConsoleSummary(token),
             plan.Platform != "None" || plan.ConsoleIndex != "");
         token.ThrowIfCancellationRequested();
-        var packs = Requirement.Inspect("Custom packs", () => { PackVersion.Check(plan); return plan.PackSummary(); }, plan.Packs != "");
+        var packs = Requirement.Inspect("Custom packs (optional)", () => { PackVersion.Check(plan); return plan.PackSummary(); }, plan.Packs != "");
         return new(server, instance, client, console, packs, running);
     }
 }

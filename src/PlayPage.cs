@@ -22,8 +22,12 @@ public sealed partial class MainWindow
     string playAddress = "";
     BuildTools.Found? buildTools;
 
+    // The game shows Battle.net's login page, but the login server runs on this PC.
+    const string SignIn = "At the game’s login page, type any made-up name and password. It is checked on this PC only, so never " +
+        "type your real Battle.net password.";
+
     // The Switch romfs folder below the saved game data folder.
-    static string GameData(Plan plan)
+    internal static string GameData(Plan plan)
     {
         if (plan.Base == "") return "";
         return new[] { plan.Base, Path.Combine(plan.Base, "romfs"), Path.Combine(plan.Base, "game", "romfs") }
@@ -44,29 +48,16 @@ public sealed partial class MainWindow
         if (running || playError != null)
         {
             playStatus = Text(running ? playState : playError!, 16, playError != null && !running ? Warning : playReady ? Good : Bright, true);
-            body.Children.Add(Panel(playStatus));
+            body.Children.Add(Panel(running && playMode == PlayRun.Mode.Alone ? Stack(6, playStatus, Text(SignIn, 14, Bright)) : playStatus));
         }
 
         var client = plan.Pc == "" ? "" : PlayRun.ClientExe(plan.Pc);
         var data = plan.Platform == "Switch" ? GameData(plan) : "";
         PlayersSection(running);
         SectionTitle("Game files");
-        Control GameFile(string label, string value, string missing)
-        {
-            var change = Link("Change", () => Navigate(Section.Sources, label != "PC client"));
-            Avalonia.Automation.AutomationProperties.SetName(change, "Change " + label);
-            return new Border { Padding = new Thickness(18, 12, 10, 12), Child = GridOf("30,*,Auto",
-                Text(value != "" ? "✓" : "!", 17, value != "" ? Good : Warning, true),
-                Stack(2, Text(label, 15, Bright, true), Text(value != "" ? value : missing, 13, value != "" ? Muted : Warning)), change) };
-        }
-        var files = Panel(Stack(0,
-            GameFile("PC client", client, "Choose the Windows 2.8.0.99920 client in Data Sources."),
-            new Border { Height = 1, Background = Ink(Line) },
-            GameFile("Switch game data", data, plan.Platform is "None" or "Switch"
-                ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
-                : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.")));
-        files.Padding = default;
-        body.Children.Add(files);
+        var ready = GameFiles(!running, playMode == PlayRun.Mode.Join);
+        if (!ready && playMode != PlayRun.Mode.Join)
+            body.Children.Add(Row(8, FindGames(), Link("How to unpack the Switch game", () => Open(GameChoice.UnpackHelp))));
 
         var server = new GameServer(setup.Home);
         var own = plan.Advanced && plan.OwnServer;
@@ -122,10 +113,10 @@ public sealed partial class MainWindow
                 token => Processes.StopPlay(plan.Installed, setup.Instance, token), () => Navigate(Section.Play)), true)
             : Button(state == GameServer.State.Ready || playMode == PlayRun.Mode.Join ? "Play" : "Set up and play", () => Run(Operation.Play, "Starting Sanctuary…", async token =>
             {
-                if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC client in Data Sources first.");
+                if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC game first.");
                 // Joining a friend runs only the client; the friend's PC runs the game.
                 if (data == "" && playMode != PlayRun.Mode.Join)
-                    throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
+                    throw new InvalidDataException("Choose the Switch game first.");
                 var args = PlayRun.PlayArgs(setup.Instance, playMode, playAddress);
                 var joining = playMode == PlayRun.Mode.Join;
                 await setup.Verify(plan, token);
@@ -158,10 +149,14 @@ public sealed partial class MainWindow
                 }
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
+        // Each thing that is missing has its own button above.
+        if (!running) action.IsEnabled = ready && (state != GameServer.State.NoGame) &&
+            (buildTools is not { Ready: false } || state == GameServer.State.Ready);
         action.FontSize = 17;
         action.Padding = new Thickness(40, 10);
         var note = running ? "Closing the game stops everything. Stop waits for the game server to save."
-            : playMode == PlayRun.Mode.Join ? "" : "The first start after a server update takes a few minutes longer.";
+            : playMode == PlayRun.Mode.Join || !ready ? "" : state == GameServer.State.Ready ? SignIn
+            : "This happens once and takes a few minutes. Then the game starts.";
         Footer(Text(note, 13, Muted), Row(12, Link("Open logs", () => Navigate(Section.Logs)), action));
     }
 
@@ -212,7 +207,7 @@ public sealed partial class MainWindow
         }
         var (title, detail) = state switch
         {
-            GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs in Data Sources."),
+            GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs."),
             GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets its source and builds it from your own game when you press the button below. " +
                 "This happens once, needs the internet and takes a few minutes."),
             GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),

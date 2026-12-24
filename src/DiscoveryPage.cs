@@ -130,7 +130,8 @@ public sealed partial class MainWindow
                 if (wizard)
                 {
                     Changed();
-                    ShowPage(origin == Step.Review ? Step.Review : Step.Data);
+                    refused.Clear();
+                    ShowPage(origin is Step.Review or Step.Welcome ? origin : Step.Data);
                 }
                 else Navigate(Section.Home);
             });
@@ -141,7 +142,7 @@ public sealed partial class MainWindow
         body.Margin = new Thickness(0, 0, 14, 0);
         scroll.Offset = default;
         message.Text = "";
-        Heading("Local setup", "Find games", "Choose up to one PC client and one console. Other saved choices stay unchanged.");
+        Heading("Setup guide", "Find games", "Choose your PC game and your Switch game. Play uses these two. Other saved choices stay unchanged.");
         Field("Games folder", path, value => { if (path != value) { path = value; Reset(); } }, picked: value => { path = value; Search(); });
         var defaults = new CheckBox { Content = "Include standard Windows PC locations", IsChecked = standardPc, Foreground = Ink(Bright) };
         defaults.IsCheckedChanged += (_, _) => { standardPc = defaults.IsChecked == true; Reset(); };

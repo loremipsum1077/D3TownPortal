@@ -399,6 +399,43 @@ try
     Expect(discoveryDraft.Pc == "current" && discoveryDraft.Packs == "packs" && discoveryDraft.ConsoleIndex == "" &&
         Sources.CheckConsole(discoveryDraft).Contains("PS4"), "applying discovered console preserves PC and packs and clears stale index");
     Expect(GameDiscovery.Scan(psGame.Folder, false, token).Games.Single().Ready, "scan supports a base folder directly");
+
+    // The two folders that a player chooses, and the mistakes that are easy to make.
+    var choice = new Plan();
+    var files = GameChoice.Files(Edition.Current);
+    var switchGame = Path.GetFullPath(PathOf("games/Switch/Diablo/game"));
+    Expect(files.All(f => GameChoice.Problem(f, choice) == f.Missing) && !GameChoice.Ready(choice), "missing games are explained");
+    void Refuses(int file, string folder, string words, string title)
+    {
+        try { files[file].Choose(choice, folder); }
+        catch (InvalidDataException e) { Expect(e.Message.Contains(words) && !GameChoice.Ready(choice), title); return; }
+        throw new Exception("Expected refusal: " + title);
+    }
+    Refuses(0, switchGame, "Diablo III was not found", "another folder is not the PC game");
+    var program = Path.Combine(pcGame, "x64", "Diablo III64.exe");
+    File.Move(program, program + ".away");
+    File.WriteAllText(Path.Combine(pcGame, "Diablo III.exe"), "synthetic");
+    Refuses(0, pcGame, "64-bit", "PC game without its 64-bit program");
+    File.Delete(Path.Combine(pcGame, "Diablo III.exe"));
+    File.Move(program + ".away", program);
+    files[0].Choose(choice, Path.Combine(pcGame, "x64"));
+    Expect(choice.Pc == pcGame && GameChoice.Ready(choice, joining: true) && !GameChoice.Ready(choice), "a folder inside the PC game is enough, and joining needs no more");
+    Refuses(1, psGame.Folder, "Switch 2.7.7", "PS4 game cannot play");
+    Refuses(1, switchGame, "exefs", "Switch game without exefs");
+    var packedGame = Directory.CreateDirectory(PathOf("packed game")).FullName;
+    File.WriteAllText(Path.Combine(packedGame, "Diablo.nsp"), "synthetic");
+    Refuses(1, packedGame, "still packed (Diablo.nsp)", "packed Switch game");
+    Expect(choice.Platform == "None" && choice.Base == "", "a refused folder changes nothing");
+    Directory.CreateDirectory(Path.Combine(switchGame, "exefs"));
+    File.WriteAllText(Path.Combine(switchGame, "exefs", "main"), "synthetic");
+    foreach (var part in new[] { "", "exefs", "romfs", "romfs/CPKs" })
+    {
+        choice.Platform = "None";
+        choice.Base = "";
+        files[1].Choose(choice, Path.GetFullPath(Path.Combine(switchGame, part)));
+        Expect(GameChoice.Ready(choice), $"Switch game from {(part == "" ? "its own folder" : part)}");
+    }
+    Directory.Delete(Path.Combine(switchGame, "exefs"), true);
     Fixture("games/old/Diablo III.exe");
     File.WriteAllText(PathOf("games/old/.build.info"), $"Active|Build Key|Version\n1|{buildId}|1.0");
     Fixture("games/other/romfs/CPKs/Common.cpk");
@@ -903,7 +940,7 @@ try
     window.Width = 1000;
     window.Height = 728;
     Shortcut(Key.Escape);
-    Expect(Find("Review Express") != null && ui.LoadPreferences().Zoom == 100, "escape returns to unfinished setup");
+    Expect(Find("More setup options") != null && ui.LoadPreferences().Zoom == 100, "escape returns to unfinished setup");
     Shortcut(Key.OemComma, KeyModifiers.Control);
     var originalFocus = window.FocusManager?.GetFocusedElement();
     Shortcut(Key.F6);
@@ -911,30 +948,30 @@ try
     Click("Reset app preferences");
     Click("Done");
     Expect(ui.LoadPreferences() == new Preferences(), "app preferences reset independently");
+    Click("More setup options");
     Expect(!HasText("Developer setup"), "developer route hidden on first run");
     SetAdvanced(true);
     Expect(HasText("Developer setup"), "developer route available in advanced mode");
     SetAdvanced(false);
+    Capture("installation");
+    Click("Back");
     Expect(window.Icon != null, "portal window icon");
     window.Width = window.MinWidth;
     window.Height = window.MinHeight;
     Capture("compact");
     var footer = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text?.StartsWith("Development build") == true);
-    var rail = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Workspace");
+    var rail = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Play");
     Expect(footer.TranslatePoint(default, window)!.Value.Y >=
         rail.TranslatePoint(default, window)!.Value.Y + rail.Bounds.Height, "footer clears navigation at minimum size");
     window.Width = 1000;
     window.Height = 728;
-    Click("Review Express");
     ScanGames();
     Capture("discovery");
     Click("Use Switch");
     Click("Cancel");
-    Expect(ui.Load().Platform == "None", "cancel discovered Express selection leaves setup unchanged");
-    Click("Back");
-    Click("Review Express");
-    Click("Back");
-    Click("Step by step");
+    Expect(ui.Load().Platform == "None", "cancel discovered selection leaves setup unchanged");
+    Expect(Find("Set up  →") == null && HasText("Switch game"), "setup waits for both games and names them");
+    Click("More setup options");
     Click("Check & continue");
     Wait(() => Find("Skip PC") != null, "client screen");
     window.Close();
@@ -945,12 +982,14 @@ try
     Capture("review");
     Click("Finish setup");
     Wait(() => HasText("2 of 2 ready") && ui.Load().Complete, "desktop express setup without optional data");
-    Expect(HasText("No game data selected") && Find("Add packs") != null, "optional data guidance");
+    Expect(HasText("Choose your games to play") && Find("Choose games") != null, "home asks for the missing games");
     Capture("dashboard");
     RadioButton Player(string name) => window.GetVisualDescendants().OfType<RadioButton>()
         .Single(b => Avalonia.Automation.AutomationProperties.GetName(b)?.StartsWith(name) == true);
     Click("Play");
-    Expect(Player("Just me").IsChecked == true && Find("Change") != null, "play page starts with one player");
+    Expect(Player("Just me").IsChecked == true && Find("Choose folder") != null, "play page starts with one player and offers the folders");
+    Expect(window.GetVisualDescendants().OfType<Button>().Any(b => b.Content as string == "Play" && !b.IsEffectivelyEnabled),
+        "play waits for the missing games");
     Player("Join").IsChecked = true;
     Pump();
     Expect(Player("Join").IsChecked == true && Player("Just me").IsChecked == false && HasText("Host address"),
@@ -1472,12 +1511,16 @@ try
     librarySetup.Save(libraryPlan);
     window = new MainWindow(librarySetup);
     window.Show();
-    Click("Review Express");
     ScanGames();
     Click("Use PS4");
     Click("Use selection");
-    Wait(() => Find("Finish setup") != null && librarySetup.Load().Update == psGame.Update &&
-        librarySetup.Load().Pc == pcGame, "Express reviews discovered PC and separate PS4 update");
+    Wait(() => Find("More setup options") != null && librarySetup.Load().Update == psGame.Update &&
+        librarySetup.Load().Pc == pcGame, "setup keeps the discovered PC and separate PS4 update");
+    Expect(Find("Set up  →") == null, "PS4 data alone cannot play");
+    Click("More setup options");
+    Click("Check & continue");
+    Click("Continue");
+    Click("Review setup");
     Click("Finish setup");
     Wait(() => Find("View report") != null && librarySetup.Load().Complete, "setup completes with discovered sources");
     Click("Data Sources");

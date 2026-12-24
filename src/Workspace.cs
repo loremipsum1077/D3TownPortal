@@ -51,17 +51,14 @@ public sealed partial class MainWindow
             "We’ll save selected sources, configure the server and run an offline test. You can safely repeat these steps.");
         body.Children.Add(FindGames());
         var ready = Checklist();
-        body.Children.Add(Text("The included server supports local tests only. Setup can finish without a playable game.", 14, Muted));
+        if (!GameChoice.Ready(plan))
+            body.Children.Add(Text("You can finish now, but Play needs both your PC game and your Switch game. Add them later on the Play page.", 14, Warning));
         var install = Button(ready ? "Finish setup" : "Check again", () =>
         {
-            if (!ready) { ShowPage(Step.Review); return; }
-            plan.Complete = false;
-            Save();
-            var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-            Run(Operation.Setup, "Preparing your workspace…", token => Task.Run(() => setup.Prepare(plan, reporter, token), token),
-                () => ShowPage(Step.Home));
+            if (!ready) ShowPage(Step.Review);
+            else FinishSetup();
         }, true);
-        Footer(Button("Back", () => ShowPage(plan.QuickReview ? Step.Welcome : Step.Data)), install);
+        Footer(Button("Back", () => ShowPage(Step.Data)), install);
     }
 
     void Simulate(bool walk) => Run(Operation.SanctuarySimulation, "Running offline test…", async token =>

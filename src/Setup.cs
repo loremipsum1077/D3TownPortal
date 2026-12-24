@@ -34,7 +34,6 @@ public sealed class Plan : DataConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Detached { get; set; }
     public bool Complete { get; set; }
-    public bool QuickReview { get; set; }
     public bool Advanced { get; set; }
     // Play runs a game server that the developer built in their own folders.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
