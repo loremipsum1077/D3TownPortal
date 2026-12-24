@@ -11,8 +11,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    $dotnet = (Get-Command dotnet.exe -ErrorAction SilentlyContinue).Source
-    if (!$dotnet -and (Test-Path build/sdk/dotnet.exe)) { $dotnet = (Resolve-Path build/sdk/dotnet.exe).Path }
+    # A PC can have dotnet.exe with only the runtime, or with another SDK.
+    $dotnet = @((Get-Command dotnet.exe -All -ErrorAction SilentlyContinue).Source) + 'build/sdk/dotnet.exe' |
+        Where-Object { $_ -and (Test-Path $_) -and ((& $_ --list-sdks) -match '^10\.') } |
+        Select-Object -First 1 | ForEach-Object { (Resolve-Path $_).Path }
     if (!$dotnet) { throw 'Install .NET SDK 10.' }
     $cmake = (Get-Command cmake.exe -ErrorAction SilentlyContinue).Source
     if (!$cmake) {
