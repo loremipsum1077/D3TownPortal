@@ -51,10 +51,12 @@ Follow [Extract the 2.7.7 update with hactool](https://github.com/loremipsum1077
 
 The original game has no **Host** or **Join** yet. You make its heroes on the Play page.
 
-## What’s new in the next version
+## Added in 0.3.0
 
 - **Set up** is one page: choose the version and its two games, then play.
 - You can choose the **original Diablo III**, 1.0.8, beside the current one.
+- TownPortal downloads the free compiler it needs. Microsoft’s build tools are no longer needed.
+- The local server runs at full speed, so projectiles and hits no longer come late.
 
 ## Added in 0.2.1
 
