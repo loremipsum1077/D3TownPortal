@@ -149,7 +149,7 @@ public static class PlayRun
             string? Text(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() : null;
             if (root.TryGetProperty("code", out var code))
-                return new("terminal", "", "", code.GetString() ?? "", root.GetProperty("ok").GetBoolean(), Text("service"));
+                return new("terminal", "", Text("text") ?? "", code.GetString() ?? "", root.GetProperty("ok").GetBoolean(), Text("service"));
             return new(Text("event") ?? throw new JsonException(), Text("id") ?? "", Text("text") ?? "", Name: Text("name"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)

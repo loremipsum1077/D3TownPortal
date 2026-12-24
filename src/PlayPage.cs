@@ -99,14 +99,7 @@ public sealed partial class MainWindow
         if (own) Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
         if (own) Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
-        if (playLines.Count > 0)
-        {
-            SectionTitle("Progress");
-            playEvents = Text(string.Join(Environment.NewLine, playLines.TakeLast(14)), 13, Muted);
-            playEvents.FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
-            body.Children.Add(Panel(playEvents));
-        }
-        else playEvents = null;
+        PlayProgress();
 
         var action = running
             ? Button("Stop", () => Run(Operation.PlayStop, "Stopping. Waiting for the game server to save…",
@@ -160,6 +153,17 @@ public sealed partial class MainWindow
         Footer(Text(note, 13, Muted), Row(12, Link("Open logs", () => Navigate(Section.Logs)), action));
     }
 
+    // What the running game, or the one before, has said.
+    void PlayProgress()
+    {
+        playEvents = null;
+        if (playLines.Count == 0) return;
+        SectionTitle("Progress");
+        playEvents = Text(string.Join(Environment.NewLine, playLines.TakeLast(14)), 13, Muted);
+        playEvents.FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
+        body.Children.Add(Panel(playEvents));
+    }
+
     void SectionTitle(string title)
     {
         var heading = Text(title, 17, Bright, true);
@@ -186,17 +190,7 @@ public sealed partial class MainWindow
         if (building && buildTools == null) FindBuildTools();
         if (building && buildTools is { Ready: false })
         {
-            body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Warning, true),
-                Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
-                    "The tools are free, take several GB, and Windows asks for your permission. " +
-                    "Installing them accepts Microsoft's license terms.", 13, Muted),
-                Row(6, Button("Install build tools", () => Run(Operation.BuildTools, "Starting…", token =>
-                {
-                    var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-                    return Task.Run(() => BuildTools.Install(server.Root, reporter, token), token);
-                }, () => { buildTools = null; Navigate(Section.Play); }), true),
-                    Button("License terms", () => Open(BuildTools.License)),
-                    Button("Check again", () => { buildTools = null; Navigate(Section.Play); })))));
+            BuildToolsCard(server.Root);
             return state;
         }
         if (state == GameServer.State.Ready)
@@ -218,6 +212,19 @@ public sealed partial class MainWindow
         body.Children.Add(Panel(card));
         return state;
     }
+
+    void BuildToolsCard(string folder) =>
+        body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Warning, true),
+            Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
+                "The tools are free, take several GB, and Windows asks for your permission. " +
+                "Installing them accepts Microsoft's license terms.", 13, Muted),
+            Row(6, Button("Install build tools", () => Run(Operation.BuildTools, "Starting…", token =>
+            {
+                var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
+                return Task.Run(() => BuildTools.Install(folder, reporter, token), token);
+            }, () => { buildTools = null; Navigate(Section.Play); }), true),
+                Button("License terms", () => Open(BuildTools.License)),
+                Button("Check again", () => { buildTools = null; Navigate(Section.Play); })))));
 
     async void FindBuildTools()
     {
@@ -302,9 +309,10 @@ public sealed partial class MainWindow
         }
     }
 
-    void StartPlay(string[] args)
+    void StartPlay(string[] args) => ObserveStart(Processes.Start(plan.Installed, args));
+
+    void ObserveStart(Process process)
     {
-        var process = Processes.Start(plan.Installed, args);
         process.BeginErrorReadLine();
         child = process;
         playing = true;
@@ -362,7 +370,8 @@ public sealed partial class MainWindow
         catch (Exception e) { setup.Log.Fail(Operation.Play, e); }
         var ok = last is { Ok: true };
         playError = last == null ? "Sanctuary stopped without a result. Open Logs for details."
-            : ok ? null : PlayRun.Explain(last.Code!, last.Service);
+            : ok ? null : last.Code == "play_failed" ? last.Text : PlayRun.Explain(last.Code!, last.Service);
+        vanillaHeroes = null;       // Read their levels again.
         setup.Log.Write(Operation.Play, ok ? Outcome.Stopped : Outcome.Failed, ok ? Cause.None : Cause.UnexpectedExit);
         playLines.Add($"{DateTime.Now:T}  {(ok ? "Stopped." : playError)}");
         child = null;
