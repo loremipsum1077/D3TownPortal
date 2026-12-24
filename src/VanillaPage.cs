@@ -23,18 +23,13 @@ public sealed partial class MainWindow
         var needed = state is VanillaServer.State.Missing or VanillaServer.State.Outdated;
         if (!running && needed)
         {
-            if (buildTools == null) FindBuildTools();
-            if (buildTools is { Ready: false }) BuildToolsCard(server.Root);
-            else
-            {
-                var card = Stack(6, Text(state == VanillaServer.State.Missing ? "The original game is not set up yet" : "The original game needs an update", 16, Warning, true),
-                    Text(state == VanillaServer.State.Missing
-                        ? "TownPortal builds its server from your PS3 game and makes its own copy of your PC game when you press the button below. " +
-                          "This happens once, needs the internet and 13 GB, and takes several minutes. Your two games are not changed."
-                        : "TownPortal builds the new version when you press the button below. Your heroes are kept.", 13, Muted));
-                if (File.Exists(server.BuildLog)) card.Children.Add(Row(6, Button("Open build log", () => Open(server.BuildLog))));
-                body.Children.Add(Panel(card));
-            }
+            var card = Stack(6, Text(state == VanillaServer.State.Missing ? "The original game is not set up yet" : "The original game needs an update", 16, Warning, true),
+                Text(state == VanillaServer.State.Missing
+                    ? "TownPortal builds its server from your PS3 game and makes its own copy of your PC game when you press the button below. " +
+                      "This happens once, needs the internet and 14 GB, and takes several minutes. Your two games are not changed."
+                    : "TownPortal builds the new version when you press the button below. Your heroes are kept.", 13, Muted));
+            if (File.Exists(server.BuildLog)) card.Children.Add(Row(6, Button("Open build log", () => Open(server.BuildLog))));
+            body.Children.Add(Panel(card));
         }
         else if (!running && plan.Advanced && state == VanillaServer.State.Ready)
             body.Children.Add(Panel(Stack(6, Text("The original game is ready", 16, Bright, true), Row(6, Button("Build again",

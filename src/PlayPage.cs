@@ -21,7 +21,6 @@ public sealed partial class MainWindow
     string? logRun, logFile;
     PlayRun.Mode playMode;
     string playAddress = "";
-    BuildTools.Found? buildTools;
 
     // The game shows Battle.net's login page, but the login server runs on this PC.
     const string SignIn = "At the game’s login page, type any made-up name and password. It is checked on this PC only, so never " +
@@ -164,8 +163,7 @@ public sealed partial class MainWindow
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
         // Each thing that is missing has its own button above.
-        if (!running) action.IsEnabled = ready && (state != GameServer.State.NoGame) &&
-            (buildTools is not { Ready: false } || state == GameServer.State.Ready);
+        if (!running) action.IsEnabled = ready && (state != GameServer.State.NoGame);
         action.FontSize = 17;
         action.Padding = new Thickness(40, 10);
         var note = running ? "Closing the game stops everything. Stop waits for the game server to save."
@@ -207,13 +205,6 @@ public sealed partial class MainWindow
         var actions = Row(6);
         if (File.Exists(server.BuildLog) && state != GameServer.State.Ready)
             actions.Children.Add(Button("Open build log", () => Open(server.BuildLog)));
-        var building = state is GameServer.State.Missing or GameServer.State.Outdated;
-        if (building && buildTools == null) FindBuildTools();
-        if (building && buildTools is { Ready: false })
-        {
-            BuildToolsCard(server.Root);
-            return state;
-        }
         if (state == GameServer.State.Ready)
         {
             if (!plan.Advanced) return state;
@@ -223,7 +214,7 @@ public sealed partial class MainWindow
         var (title, detail) = state switch
         {
             GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs."),
-            GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets its source and builds it from your own game when you press the button below. " +
+            GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets everything it needs and builds it from your own game when you press the button below. " +
                 "This happens once, needs the internet and takes a few minutes."),
             GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),
             _ => ("The game server is ready", "Built on this PC from your own game.")
@@ -232,26 +223,6 @@ public sealed partial class MainWindow
         if (actions.Children.Count > 0) card.Children.Add(actions);
         body.Children.Add(Panel(card));
         return state;
-    }
-
-    void BuildToolsCard(string folder) =>
-        body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Warning, true),
-            Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
-                "The tools are free, take several GB, and Windows asks for your permission. " +
-                "Installing them accepts Microsoft's license terms.", 13, Muted),
-            Row(6, Button("Install build tools", () => Run(Operation.BuildTools, "Starting…", token =>
-            {
-                var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-                return Task.Run(() => BuildTools.Install(folder, reporter, token), token);
-            }, () => { buildTools = null; Navigate(Section.Play); }), true),
-                Button("License terms", () => Open(BuildTools.License)),
-                Button("Check again", () => { buildTools = null; Navigate(Section.Play); })))));
-
-    async void FindBuildTools()
-    {
-        try { buildTools = await Task.Run(() => BuildTools.Find(CancellationToken.None)); }
-        catch (Exception e) { setup.Log.Fail(Operation.BuildTools, e); return; }
-        if (!buildTools.Ready && !closing && busy == null && section == Section.Play && plan.Page == Step.Home) ShowPage(Step.Home);
     }
 
     void Open(string target)

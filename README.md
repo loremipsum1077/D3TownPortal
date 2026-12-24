@@ -21,12 +21,12 @@ It does not bundle Diablo III, and it does not offer a public server.
    | Version | On the PC | From a console | Free space |
    | --- | --- | --- | --- |
    | **Current Diablo III** | The Battle.net game, 2.8.0 (2.8.0.99920) | Your Switch game, 2.7.7, [unpacked](#unpack-your-switch-game) | A few GB |
-   | **Original Diablo III**, before Reaper of Souls | The PC game 1.0.8 (1.0.8.16603) | Your PS3 disc BLES01921, [unpacked and decrypted](#prepare-the-original-games) | 13 GB |
+   | **Original Diablo III**, before Reaper of Souls | The PC game 1.0.8 (1.0.8.16603) | Your PS3 disc BLES01921, [unpacked and decrypted](#prepare-the-original-games) | 14 GB |
 
    To join a friend's game of the current version you only need the PC game.
 2. Download **D3TownPortal.exe** from [Releases](https://github.com/loremipsum1077/D3TownPortal/releases) and open it. There is nothing to install. The program is not signed, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
 3. Choose the version and its two folders. A folder that cannot be used says why, next to its button. For the current version, **Find games…** can look for them. Then choose **Set up**.
-4. On the **Play** page, choose **Set up and play**. If it asks for Microsoft's C++ build tools, choose **Install build tools** first. They are free, take several GB and are needed once.
+4. On the **Play** page, choose **Set up and play**. TownPortal gets everything it needs by itself. You need no compiler or other program.
 5. The first start builds the server and takes several minutes. Later the button says **Play** and the game starts at once.
 6. At the game's login page, type any made-up name and password. It is checked on your PC only. Never type your real Battle.net password. An account that you gave a password on the **Accounts** page needs that password.
 
@@ -255,10 +255,9 @@ Settings are under `%LOCALAPPDATA%\D3TownPortal`. The default workspace keeps `s
 The game server is recovered game code, so it is never part of a download. TownPortal builds it on your PC, from public source and the tables in your own Switch game, when you press **Set up and play**. It needs:
 
 - your unpacked Switch 2.7.7 game with both `exefs` and `romfs`,
-- the internet and 2 GB of free disk space for the first build,
-- Microsoft's free C++ build tools with Clang. If they are missing, Play shows **Install build tools**, which starts Microsoft's own signed installer. Windows asks for your permission, and the download is several GB.
+- the internet and 3 GB of free disk space for the first build.
 
-TownPortal gets the NSDiablo3Decomp source at a fixed commit, Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.
+TownPortal gets the NSDiablo3Decomp source at a fixed commit, the free [LLVM compiler](https://github.com/mstorsjo/llvm-mingw), Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.
 
 Everything is in `%LOCALAPPDATA%\D3TownPortal\game-server`, shared by all workspaces, with `build.log` for the last build. It holds files made from your game, so keep it private. You can delete the folder while TownPortal is closed; the next Play makes it again. Heroes are kept elsewhere.
 

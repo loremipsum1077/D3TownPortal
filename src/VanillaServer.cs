@@ -37,7 +37,7 @@ public sealed class VanillaServer(string home)
     static readonly string[] PcFiles = ["CoreData.mpq", "ClientData.mpq", "Texture.mpq", "Sound.mpq"];
     static readonly string[] Archives = ["Common.cpk", "CacheCommon.cpk", "enGB_CacheCommon.cpk",
         "CacheAct1.cpk", "CacheAct2.cpk", "CacheAct3.cpk", "CacheAct4.cpk"];
-    const long FreeSpace = 13L << 30;
+    const long FreeSpace = 14L << 30;
 
     // The server's own source: Sanctuary's "original" folder, inside the bundled server files.
     const string Prefix = "original/";
@@ -147,23 +147,22 @@ public sealed class VanillaServer(string home)
         CheckPc(pc);
         CheckPs3(ps3);
         if (Check(pc, ps3) == State.Ready) return;
-        var tools = await BuildTools.Find(token);
-        if (!tools.Ready) throw new InvalidDataException("Install Microsoft's C++ build tools first. The button is above.");
         Directory.CreateDirectory(Root);
         if (!File.Exists(Path.Combine(Files, "client", GameExe))
             && new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Root))!).AvailableFreeSpace < FreeSpace)
-            throw new InvalidDataException("Setting up the original Diablo III needs 13 GB of free disk space. Most of it is a copy of the PC game.");
+            throw new InvalidDataException("Setting up the original Diablo III needs 14 GB of free disk space. Most of it is a copy of the PC game.");
         var wanted = Wanted(pc, ps3);
         File.Delete(BuiltFile);
         File.Delete(BuildLog);
         using (var zip = Payload()) GameServer.Sync(Only(zip, Prefix), Checkout, 0, token);
         progress.Report("Getting the tools that build the server…");
-        await Task.WhenAll([Unzip(Python, Path.Combine(Tools, Python.Name), "", token), GetLifter(token),
-            .. Packages.Select(p => Unzip(p, Path.Combine(PackageFolder, p.Name), p.Name, token))]);
+        await Task.WhenAll([GameServer.Unzip(Python, Path.Combine(Tools, Python.Name), "", token), GetLifter(token),
+            .. Packages.Select(p => GameServer.Unzip(p, Path.Combine(PackageFolder, p.Name), p.Name, token))]);
 
+        var compiler = await GameServer.GetCompiler(home, progress, token);
         var game = Ps3Game(ps3)!;
         await RunSetup(["--pc", Path.GetFullPath(pc), "--ps3", game, "--elf", Ps3Program(game)!, "--home", Files,
-            "--lifter", Lifter, "--clang", tools.Clang, "--json"], tools, progress, token);
+            "--lifter", Lifter, "--clang", Path.Combine(compiler, "bin", "clang++.exe"), "--json"], compiler, progress, token);
         await File.WriteAllTextAsync(BuiltFile, JsonSerializer.Serialize(wanted), token);
     }
 
@@ -208,27 +207,6 @@ public sealed class VanillaServer(string home)
         await File.WriteAllTextAsync(stamp, LifterCommit, token);
     }
 
-    // A finished folder is only ever moved into place whole.
-    static async Task Unzip(GameServer.Download item, string folder, string wanted, CancellationToken token)
-    {
-        if (Directory.Exists(folder)) return;
-        var stage = folder + ".new";
-        var file = folder + ".zip";
-        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
-        try
-        {
-            await GameServer.Fetch(item.Url, file, token);
-            if (!Setup.Hash(file).Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("A downloaded tool did not match its expected contents. Try again later.");
-            if (Directory.Exists(stage)) Directory.Delete(stage, true);
-            ZipFile.ExtractToDirectory(file, stage);
-            token.ThrowIfCancellationRequested();
-            Directory.Move(stage, folder);
-        }
-        finally { File.Delete(file); }
-        if (!Directory.Exists(Path.Combine(folder, wanted))) throw new InvalidDataException("A downloaded tool is not complete. Try again later.");
-    }
-
     ProcessStartInfo Script(string name, IEnumerable<string> args)
     {
         var start = new ProcessStartInfo(PythonExe)
@@ -246,10 +224,10 @@ public sealed class VanillaServer(string home)
         return start;
     }
 
-    async Task RunSetup(string[] args, BuildTools.Found tools, IProgress<string> progress, CancellationToken token)
+    async Task RunSetup(string[] args, string compiler, IProgress<string> progress, CancellationToken token)
     {
         var start = Script("setup_play.py", args);
-        start.Environment["PATH"] = Path.GetDirectoryName(tools.Clang) + ";" + Environment.GetEnvironmentVariable("PATH");
+        start.Environment["PATH"] = Path.Combine(compiler, "bin") + ";" + Environment.GetEnvironmentVariable("PATH");
         await using var log = TextWriter.Synchronized(new StreamWriter(BuildLog) { AutoFlush = true });
         using var child = new Process { StartInfo = start };
         string? failure = null;

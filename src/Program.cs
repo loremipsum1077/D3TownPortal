@@ -55,17 +55,6 @@ public sealed class App : Application
             }
             catch (Exception e) { Console.WriteLine(e.Message); return 1; }
         }
-        if (args is ["--check-build-tools", var scratch])
-        {
-            // Finds the compiler and checks Microsoft's installer. Installs nothing.
-            try
-            {
-                Console.WriteLine(BuildTools.Find(CancellationToken.None).GetAwaiter().GetResult());
-                Console.WriteLine(Path.GetFileName(BuildTools.FetchInstaller(Path.GetFullPath(scratch), CancellationToken.None).GetAwaiter().GetResult()));
-                return 0;
-            }
-            catch (Exception e) { Console.WriteLine(e.Message); return 1; }
-        }
         using var mutex = new Mutex(true, "Local\\D3TownPortal.Desktop", out var first);
         if (!first) return DesktopActivation.Notify(DesktopActivation.Channel) ? 0 : 1;
         return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
