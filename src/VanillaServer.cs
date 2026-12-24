@@ -157,7 +157,7 @@ public sealed class VanillaServer(string home)
         using (var zip = Payload()) GameServer.Sync(Only(zip, Prefix), Checkout, 0, token);
         progress.Report("Getting the tools that build the server…");
         await Task.WhenAll([GameServer.Unzip(Python, Path.Combine(Tools, Python.Name), "", token), GetLifter(token),
-            .. Packages.Select(p => GameServer.Unzip(p, Path.Combine(PackageFolder, p.Name), p.Name, token))]);
+            .. Packages.Select(p => GameServer.Unzip(p, Path.Combine(PackageFolder, p.Name), "", token))]);
 
         var compiler = await GameServer.GetCompiler(home, progress, token);
         var game = Ps3Game(ps3)!;
