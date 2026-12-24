@@ -192,7 +192,7 @@ public sealed class VanillaServer(string home)
     {
         var stamp = Path.Combine(Lifter, ".pinned-commit");
         if (File.Exists(stamp) && await File.ReadAllTextAsync(stamp, token) == LifterCommit) return;
-        Directory.CreateDirectory(Tools);
+        Directory.CreateDirectory(Lifter);
         var file = Lifter + ".zip";
         try
         {

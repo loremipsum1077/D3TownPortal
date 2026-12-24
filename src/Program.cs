@@ -55,6 +55,16 @@ public sealed class App : Application
             }
             catch (Exception e) { Console.WriteLine(e.Message); return 1; }
         }
+        if (args is ["--build-original-server", var home, var pc, var ps3])
+        {
+            // The same for the original game.
+            try
+            {
+                new VanillaServer(Path.GetFullPath(home)).Prepare(pc, ps3, new ConsoleSteps(), CancellationToken.None).GetAwaiter().GetResult();
+                return 0;
+            }
+            catch (Exception e) { Console.WriteLine(e.Message); return 1; }
+        }
         using var mutex = new Mutex(true, "Local\\D3TownPortal.Desktop", out var first);
         if (!first) return DesktopActivation.Notify(DesktopActivation.Channel) ? 0 : 1;
         return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
