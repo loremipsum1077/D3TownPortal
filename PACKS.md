@@ -19,7 +19,7 @@ After setup, open **Data Packs → Browse Packs**. Five original examples ship i
 2. Return to **Data Packs** and choose **Review 2 updates**. Use **Details → Review update** on Ember Watch to include the required Quiet Trails upgrade automatically. Or choose **Update all** to review the batch. Both routes preview v1.1.0 before you commit.
 3. In **My Packs**, try disabling Quiet Trails while Ember Watch is enabled. Save is blocked until both are enabled or Ember Watch is disabled. Remove dependents before removing their requirements.
 4. Choose **Roll back packs → Review packs → Restore packs**. This restores a complete earlier selection, including priority and enabled states. It keeps your current server, console and PC selections. Rollback uses available workspace backups and their referenced folders, so keep those folders. An external folder can change after a backup.
-5. Open **Glass Marsh** on Sanctuary 0.1.0 to see a compatibility block. This sample requires Sanctuary 0.2.0 or newer.
+5. Open **Glass Marsh** to see a compatibility block. This sample requires Sanctuary 99.0.0 or newer.
 
 TownPortal tracks verified catalog versions and their record and resource fingerprints in `versions.townportal` beside managed packs. Keep this file with its folder. Older installations and manually added packs have unknown versions until you explicitly replace them from a trusted catalog. A matching ID alone never qualifies for bulk updates. Local catalogs are matched by catalog ID or, when omitted, by folder. IDs identify a source but do not authenticate its author.
 

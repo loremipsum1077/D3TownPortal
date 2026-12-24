@@ -13,7 +13,7 @@
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>embedded</DebugType>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../examples/community/*.json" LogicalName="Community.%(Filename)%(Extension)" />

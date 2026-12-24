@@ -64,7 +64,7 @@
       "description": "Inspect the custom weather and landmark categories. No console installation is needed to read these sample records.",
       "file": "glass-marsh.json",
       "sha256": "6d411326003963442e17e1ad33f790d73fa1a1dda356d5104c780b26b0c79306",
-      "minServer": "0.2.0"
+      "minServer": "99.0.0"
     }
   ],
   "catalogId": "townportal-samples"

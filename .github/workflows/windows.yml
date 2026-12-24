@@ -42,7 +42,7 @@ jobs:
           }
           if (!$env:SANCTUARY) {
             # The reviewed server build, for development and release builds alike.
-            $env:SANCTUARY = 'db661416fd1779407f77f1a8273baf4ac3cb1a2b'
+            $env:SANCTUARY = '0f7f82c82d1072d77b872a2edb4439ea00c37da9'
           } elseif ($env:SANCTUARY -notmatch '^[a-f0-9]{40}$') { throw 'Use a full Sanctuary commit SHA.' }
           $release = ''
           if ($env:GITHUB_REF_TYPE -eq 'tag') {
@@ -150,4 +150,4 @@ jobs:
           sha256sum --check SHA256SUMS
           gh release create "$GITHUB_REF_NAME" D3TownPortal.exe update.json SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "TownPortal $GITHUB_REF_NAME" \
-            --generate-notes --notes "Windows x64 build with the D3Sanctuary $RELEASE server, built from [its source](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/tree/$SANCTUARY). It holds no game files. To play, choose your own PC client and unpacked Switch 2.7.7 game, with both its exefs and romfs folders. TownPortal builds the game server on your PC. That needs Microsoft's C++ build tools with Clang, and Play offers their installer if they are missing. Gameplay is still in development."
+            --generate-notes --notes "Windows x64 build with the D3Sanctuary $RELEASE server, built from [its source](https://github.com/$GITHUB_REPOSITORY_OWNER/D3Sanctuary/tree/$SANCTUARY). It holds no game files. To play the current game, choose your own PC client and unpacked Switch 2.7.7 game, with both its exefs and romfs folders. To play the original game, choose your own PC game 1.0.8 and decrypted PS3 game. TownPortal builds the game server on your PC and downloads the free compiler for it. Gameplay is still in development."
