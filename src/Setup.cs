@@ -7,6 +7,8 @@ using System.Text.Json.Serialization;
 namespace TownPortal;
 
 public enum Route { Express, Custom, Existing, Developer }
+// Which Diablo III the player wants: the Battle.net game, or the 2013 one.
+public enum Edition { Current, Original }
 public enum Step { Welcome, Install, Client, Data, Review, Home }
 
 public sealed class Plan : DataConfig
@@ -17,6 +19,10 @@ public sealed class Plan : DataConfig
     public string Existing { get; set; } = "";
     public string Source { get; set; } = "";
     public string Pc { get; set; } = "";
+    public Edition Edition { get; set; }
+    // The original game's folders: the PC game 1.0.8, and the PS3 game that its server is made from.
+    public string OriginalPc { get; set; } = "";
+    public string OriginalPs3 { get; set; } = "";
     public string Version { get; set; } = "";
     public long BundleRevision { get; set; }
     public string Digest { get; set; } = "";
