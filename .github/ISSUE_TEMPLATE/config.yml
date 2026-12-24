@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Problem inside the game
+    url: https://github.com/loremipsum1077/D3Sanctuary/issues/new/choose
+    about: Combat, loot, quests, saves and multiplayer belong to D3Sanctuary, the game server.
+  - name: Setup help and troubleshooting
+    url: https://github.com/loremipsum1077/D3TownPortal#troubleshooting-and-sharing-a-report
+    about: How to check a problem and share a report. Look here before opening a bug report.
