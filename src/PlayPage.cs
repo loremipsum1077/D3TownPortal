@@ -12,7 +12,8 @@ namespace TownPortal;
 // logs and list the saved heroes.
 public sealed partial class MainWindow
 {
-    bool playing, playReady, focusPlayers;
+    bool playing, playReady;
+    string? focusTiles;
     string playState = "";
     string? playError;
     readonly List<string> playLines = [];
@@ -20,10 +21,13 @@ public sealed partial class MainWindow
     string? logRun, logFile;
     PlayRun.Mode playMode;
     string playAddress = "";
-    BuildTools.Found? buildTools;
+
+    // The game shows Battle.net's login page, but the login server runs on this PC.
+    const string SignIn = "At the game’s login page, type any made-up name and password. It is checked on this PC only, so never " +
+        "type your real Battle.net password.";
 
     // The Switch romfs folder below the saved game data folder.
-    static string GameData(Plan plan)
+    internal static string GameData(Plan plan)
     {
         if (plan.Base == "") return "";
         return new[] { plan.Base, Path.Combine(plan.Base, "romfs"), Path.Combine(plan.Base, "game", "romfs") }
@@ -44,29 +48,36 @@ public sealed partial class MainWindow
         if (running || playError != null)
         {
             playStatus = Text(running ? playState : playError!, 16, playError != null && !running ? Warning : playReady ? Good : Bright, true);
-            body.Children.Add(Panel(playStatus));
+            body.Children.Add(Panel(running && playMode == PlayRun.Mode.Alone && plan.Edition == Edition.Current ? Stack(6, playStatus, Text(SignIn, 14, Bright)) : playStatus));
+        }
+
+        SectionTitle("Version");
+        EditionTiles(!running);
+        if (plan.Edition == Edition.Original)
+        {
+            SectionTitle("Game files");
+            var games = GameFiles(!running);
+            if (games || running)
+            {
+                VanillaPlay(running);
+                return;
+            }
+            GameHelp();
+            var play = Button("Play", () => { }, true);
+            play.IsEnabled = false;
+            play.FontSize = 17;
+            play.Padding = new Thickness(40, 10);
+            Footer(new Border(), play);
+            return;
         }
 
         var client = plan.Pc == "" ? "" : PlayRun.ClientExe(plan.Pc);
         var data = plan.Platform == "Switch" ? GameData(plan) : "";
         PlayersSection(running);
         SectionTitle("Game files");
-        Control GameFile(string label, string value, string missing)
-        {
-            var change = Link("Change", () => Navigate(Section.Sources, label != "PC client"));
-            Avalonia.Automation.AutomationProperties.SetName(change, "Change " + label);
-            return new Border { Padding = new Thickness(18, 12, 10, 12), Child = GridOf("30,*,Auto",
-                Text(value != "" ? "✓" : "!", 17, value != "" ? Good : Warning, true),
-                Stack(2, Text(label, 15, Bright, true), Text(value != "" ? value : missing, 13, value != "" ? Muted : Warning)), change) };
-        }
-        var files = Panel(Stack(0,
-            GameFile("PC client", client, "Choose the Windows 2.8.0.99920 client in Data Sources."),
-            new Border { Height = 1, Background = Ink(Line) },
-            GameFile("Switch game data", data, plan.Platform is "None" or "Switch"
-                ? "Choose the unpacked Switch 2.7.7 game in Data Sources."
-                : "Play needs the Switch 2.7.7 game data. Choose it in Data Sources.")));
-        files.Padding = default;
-        body.Children.Add(files);
+        var ready = GameFiles(!running, playMode == PlayRun.Mode.Join);
+        if (!ready && playMode != PlayRun.Mode.Join)
+            GameHelp();
 
         var server = new GameServer(setup.Home);
         var own = plan.Advanced && plan.OwnServer;
@@ -108,24 +119,17 @@ public sealed partial class MainWindow
         if (own) Folder("D3Sanctuary folder", checkout, "An unpacked D3Sanctuary release, or your own checkout", v => checkout = v);
         if (own) Folder("NSDiablo3Decomp checkout", decomp, playMode == PlayRun.Mode.Join ? "Not needed to join a friend" : "The checkout the game server was built from", v => decomp = v);
 
-        if (playLines.Count > 0)
-        {
-            SectionTitle("Progress");
-            playEvents = Text(string.Join(Environment.NewLine, playLines.TakeLast(14)), 13, Muted);
-            playEvents.FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
-            body.Children.Add(Panel(playEvents));
-        }
-        else playEvents = null;
+        PlayProgress();
 
         var action = running
             ? Button("Stop", () => Run(Operation.PlayStop, "Stopping. Waiting for the game server to save…",
                 token => Processes.StopPlay(plan.Installed, setup.Instance, token), () => Navigate(Section.Play)), true)
             : Button(state == GameServer.State.Ready || playMode == PlayRun.Mode.Join ? "Play" : "Set up and play", () => Run(Operation.Play, "Starting Sanctuary…", async token =>
             {
-                if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC client in Data Sources first.");
+                if (client == "" || !File.Exists(client)) throw new InvalidDataException("Choose the PC game first.");
                 // Joining a friend runs only the client; the friend's PC runs the game.
                 if (data == "" && playMode != PlayRun.Mode.Join)
-                    throw new InvalidDataException("Choose the Switch game data in Data Sources first.");
+                    throw new InvalidDataException("Choose the Switch game first.");
                 var args = PlayRun.PlayArgs(setup.Instance, playMode, playAddress);
                 var joining = playMode == PlayRun.Mode.Join;
                 await setup.Verify(plan, token);
@@ -158,11 +162,25 @@ public sealed partial class MainWindow
                 }
                 StartPlay(args);
             }, () => Navigate(Section.Play)), true);
+        // Each thing that is missing has its own button above.
+        if (!running) action.IsEnabled = ready && (state != GameServer.State.NoGame);
         action.FontSize = 17;
         action.Padding = new Thickness(40, 10);
         var note = running ? "Closing the game stops everything. Stop waits for the game server to save."
-            : playMode == PlayRun.Mode.Join ? "" : "The first start after a server update takes a few minutes longer.";
+            : playMode == PlayRun.Mode.Join || !ready ? "" : state == GameServer.State.Ready ? SignIn
+            : "This happens once and takes a few minutes. Then the game starts.";
         Footer(Text(note, 13, Muted), Row(12, Link("Open logs", () => Navigate(Section.Logs)), action));
+    }
+
+    // What the running game, or the one before, has said.
+    void PlayProgress()
+    {
+        playEvents = null;
+        if (playLines.Count == 0) return;
+        SectionTitle("Progress");
+        playEvents = Text(string.Join(Environment.NewLine, playLines.TakeLast(14)), 13, Muted);
+        playEvents.FontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
+        body.Children.Add(Panel(playEvents));
     }
 
     void SectionTitle(string title)
@@ -187,23 +205,6 @@ public sealed partial class MainWindow
         var actions = Row(6);
         if (File.Exists(server.BuildLog) && state != GameServer.State.Ready)
             actions.Children.Add(Button("Open build log", () => Open(server.BuildLog)));
-        var building = state is GameServer.State.Missing or GameServer.State.Outdated;
-        if (building && buildTools == null) FindBuildTools();
-        if (building && buildTools is { Ready: false })
-        {
-            body.Children.Add(Panel(Stack(8, Text("Microsoft's C++ build tools are needed once", 16, Warning, true),
-                Text("TownPortal builds the game server on this PC, and Windows does not come with a compiler. " +
-                    "The tools are free, take several GB, and Windows asks for your permission. " +
-                    "Installing them accepts Microsoft's license terms.", 13, Muted),
-                Row(6, Button("Install build tools", () => Run(Operation.BuildTools, "Starting…", token =>
-                {
-                    var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
-                    return Task.Run(() => BuildTools.Install(server.Root, reporter, token), token);
-                }, () => { buildTools = null; Navigate(Section.Play); }), true),
-                    Button("License terms", () => Open(BuildTools.License)),
-                    Button("Check again", () => { buildTools = null; Navigate(Section.Play); })))));
-            return state;
-        }
         if (state == GameServer.State.Ready)
         {
             if (!plan.Advanced) return state;
@@ -212,8 +213,8 @@ public sealed partial class MainWindow
         }
         var (title, detail) = state switch
         {
-            GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs in Data Sources."),
-            GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets its source and builds it from your own game when you press the button below. " +
+            GameServer.State.NoGame => ("The game's program is missing", "Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs."),
+            GameServer.State.Missing => ("The game server is not built yet", "TownPortal gets everything it needs and builds it from your own game when you press the button below. " +
                 "This happens once, needs the internet and takes a few minutes."),
             GameServer.State.Outdated => ("The game server needs an update", "TownPortal builds the new version when you press the button below. Your heroes are kept."),
             _ => ("The game server is ready", "Built on this PC from your own game.")
@@ -224,17 +225,45 @@ public sealed partial class MainWindow
         return state;
     }
 
-    async void FindBuildTools()
-    {
-        try { buildTools = await Task.Run(() => BuildTools.Find(CancellationToken.None)); }
-        catch (Exception e) { setup.Log.Fail(Operation.BuildTools, e); return; }
-        if (!buildTools.Ready && !closing && busy == null && section == Section.Play && plan.Page == Step.Home) ShowPage(Step.Home);
-    }
-
     void Open(string target)
     {
         try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch (Exception e) { message.Text = e.Message; }
+    }
+
+    // One choice out of a few, side by side.
+    Grid Tiles<T>(string group, (T Value, string Title, string Detail)[] options, T current, bool enabled, Action<T> choose)
+    {
+        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions(string.Join(",12,", options.Select(_ => "*"))) };
+        for (var i = 0; i < options.Length; i++)
+        {
+            var (value, title, detail) = options[i];
+            var chosen = Equals(value, current);
+            var option = new RadioButton
+            {
+                Content = Stack(2, Text(title, 15, Bright, true), Text(detail, 13, Muted)), GroupName = group, IsChecked = chosen,
+                IsEnabled = enabled, Padding = new Thickness(8, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Top, VerticalContentAlignment = VerticalAlignment.Top
+            };
+            Avalonia.Automation.AutomationProperties.SetName(option, $"{title}. {detail}");
+            option.IsCheckedChanged += (_, _) =>
+            {
+                if (option.IsChecked != true || chosen) return;
+                focusTiles = option.IsFocused ? group : null;
+                choose(value);
+            };
+            // The page is drawn again for each choice. Keep the keyboard where it was.
+            if (chosen && focusTiles == group)
+            {
+                focusTiles = null;
+                option.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => option.Focus(Avalonia.Input.NavigationMethod.Tab));
+            }
+            var tile = Panel(option, chosen);
+            tile.Padding = new Thickness(14, 8, 14, 14);
+            Grid.SetColumn(tile, i * 2);
+            tiles.Children.Add(tile);
+        }
+        return tiles;
     }
 
     // Alone, hosting friends on a private network, or joining a friend's game.
@@ -247,35 +276,12 @@ public sealed partial class MainWindow
             (PlayRun.Mode.Host, "Host", "Friends join this PC."),
             (PlayRun.Mode.Join, "Join", "Play in a friend's game.")
         };
-        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*") };
-        foreach (var (mode, title, detail) in modes)
+        body.Children.Add(Tiles("Players", modes, playMode, !running, mode =>
         {
-            var chosen = playMode == mode;
-            var option = new RadioButton
-            {
-                Content = Stack(2, Text(title, 15, Bright, true), Text(detail, 13, Muted)), GroupName = "Players", IsChecked = chosen,
-                IsEnabled = !running, Padding = new Thickness(8, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Top, VerticalContentAlignment = VerticalAlignment.Top
-            };
-            Avalonia.Automation.AutomationProperties.SetName(option, $"{title}. {detail}");
-            option.IsCheckedChanged += (_, _) =>
-            {
-                if (option.IsChecked != true || playMode == mode) return;
-                playMode = mode;
-                playAddress = "";
-                focusPlayers = option.IsFocused;
-                Navigate(Section.Play);
-            };
-            // The page is drawn again for each choice. Keep the keyboard where it was.
-            if (chosen && focusPlayers)
-                option.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => option.Focus(Avalonia.Input.NavigationMethod.Tab));
-            var tile = Panel(option, chosen);
-            tile.Padding = new Thickness(14, 8, 14, 14);
-            Grid.SetColumn(tile, (int)mode * 2);
-            tiles.Children.Add(tile);
-        }
-        focusPlayers = false;
-        body.Children.Add(tiles);
+            playMode = mode;
+            playAddress = "";
+            Navigate(Section.Play);
+        }));
         if (playMode == PlayRun.Mode.Host)
         {
             var addresses = PlayRun.LocalAddresses();
@@ -307,9 +313,10 @@ public sealed partial class MainWindow
         }
     }
 
-    void StartPlay(string[] args)
+    void StartPlay(string[] args) => ObserveStart(Processes.Start(plan.Installed, args));
+
+    void ObserveStart(Process process)
     {
-        var process = Processes.Start(plan.Installed, args);
         process.BeginErrorReadLine();
         child = process;
         playing = true;
@@ -367,7 +374,8 @@ public sealed partial class MainWindow
         catch (Exception e) { setup.Log.Fail(Operation.Play, e); }
         var ok = last is { Ok: true };
         playError = last == null ? "Sanctuary stopped without a result. Open Logs for details."
-            : ok ? null : PlayRun.Explain(last.Code!, last.Service);
+            : ok ? null : last.Code == "play_failed" ? last.Text : PlayRun.Explain(last.Code!, last.Service);
+        vanillaHeroes = null;       // Read their levels again.
         setup.Log.Write(Operation.Play, ok ? Outcome.Stopped : Outcome.Failed, ok ? Cause.None : Cause.UnexpectedExit);
         playLines.Add($"{DateTime.Now:T}  {(ok ? "Stopped." : playError)}");
         child = null;

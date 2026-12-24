@@ -149,7 +149,7 @@ public static class PlayRun
             string? Text(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() : null;
             if (root.TryGetProperty("code", out var code))
-                return new("terminal", "", "", code.GetString() ?? "", root.GetProperty("ok").GetBoolean(), Text("service"));
+                return new("terminal", "", Text("text") ?? "", code.GetString() ?? "", root.GetProperty("ok").GetBoolean(), Text("service"));
             return new(Text("event") ?? throw new JsonException(), Text("id") ?? "", Text("text") ?? "", Name: Text("name"));
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -169,9 +169,9 @@ public static class PlayRun
     {
         "stopped" => "Stopped.",
         "play_unconfigured" or "play_config_invalid" => "Play setup is incomplete. Check the game files below and start again.",
-        "client_missing" => "The PC client was not found. Check the PC client in Data Sources.",
+        "client_missing" => "The PC game was not found. Choose it again below.",
         "client_unsupported" => "This PC client build is not supported. Play needs Windows build 2.8.0.99920.",
-        "game_data_missing" => "The Switch game data folder was not found. Check it in Data Sources.",
+        "game_data_missing" => "The Switch game was not found. Choose it again below.",
         "decomp_missing" => "The game server's source was not found. Press Play again to restore it, or check your own folders.",
         "program_missing" => $"A program is missing: {service ?? "unknown"}. Press Play again to restore it. If you use your own server folders, run Build-GameServer.cmd there first.",
         "game_server_outdated" => "The game server is out of date. Press Play again to update it. For your own server folders, run Build-GameServer.cmd there first.",

@@ -51,7 +51,7 @@ public sealed partial class MainWindow
         }
         if (!checks.ConsoleData.Passed && !checks.Packs.Passed)
         {
-            Show("No game data selected", "Optional for local setup. Add a loose export or use custom packs on their own.",
+            Show("No game data selected", "This check is for loose exports and custom packs. Play does not need them.",
                 Row(6, Button("Add data", SourcesPage), Button("Add packs", PacksPage)));
             return;
         }

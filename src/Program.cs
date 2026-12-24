@@ -55,13 +55,12 @@ public sealed class App : Application
             }
             catch (Exception e) { Console.WriteLine(e.Message); return 1; }
         }
-        if (args is ["--check-build-tools", var scratch])
+        if (args is ["--build-original-server", var home, var pc, var ps3])
         {
-            // Finds the compiler and checks Microsoft's installer. Installs nothing.
+            // The same for the original game.
             try
             {
-                Console.WriteLine(BuildTools.Find(CancellationToken.None).GetAwaiter().GetResult());
-                Console.WriteLine(Path.GetFileName(BuildTools.FetchInstaller(Path.GetFullPath(scratch), CancellationToken.None).GetAwaiter().GetResult()));
+                new VanillaServer(Path.GetFullPath(home)).Prepare(pc, ps3, new ConsoleSteps(), CancellationToken.None).GetAwaiter().GetResult();
                 return 0;
             }
             catch (Exception e) { Console.WriteLine(e.Message); return 1; }

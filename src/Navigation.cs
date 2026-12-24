@@ -41,7 +41,7 @@ public sealed partial class MainWindow
             plan.Advanced = toggle.IsChecked == true;
             if (!plan.Advanced)
             {
-                if (plan.Page == Step.Welcome && plan.Mode == Route.Developer) plan.Mode = Route.Express;
+                if (plan.Page != Step.Home && plan.Mode == Route.Developer) plan.Mode = Route.Express;
                 if (section == Section.Developer) section = Section.Home;
             }
             ShowPage(plan.Page);
@@ -74,16 +74,24 @@ public sealed partial class MainWindow
         }
         PageLink(Section.Home, "Home");
         PageLink(Section.Play, "Play");
-        PageLink(Section.Accounts, "Accounts");
-        PageLink(Section.Events, "Seasons & events");
-        PageLink(Section.Rules, "Server rules");
-        PageLink(Section.Logs, "Logs");
+        // The original game has none of these.
+        var current = plan.Edition == Edition.Current;
+        if (current)
+        {
+            PageLink(Section.Accounts, "Accounts");
+            PageLink(Section.Events, "Seasons & events");
+            PageLink(Section.Rules, "Server rules");
+            PageLink(Section.Logs, "Logs");
+        }
         // Playing above, what it runs on below.
         rail.Children.Add(new Border { Height = 1, Background = Ink(Line), Margin = new Thickness(14, 8) });
         PageLink(Section.Setup, "Setup");
-        PageLink(Section.Sources, "Data Sources");
-        PageLink(Section.Packs, "Data Packs");
-        PageLink(Section.Coverage, "Data Coverage");
+        if (current)
+        {
+            PageLink(Section.Sources, "Data Sources");
+            PageLink(Section.Packs, "Data Packs");
+            PageLink(Section.Coverage, "Data Coverage");
+        }
         PageLink(Section.Backups, "Backups");
         PageLink(Section.Diagnostics, "Diagnostics");
         if (plan.Advanced) PageLink(Section.Developer, "Developer tools");
@@ -149,7 +157,7 @@ public sealed partial class MainWindow
     {
         var ready = checks.ReadyCount == 2;
         Heading("Local workspace", "Your Sanctuary", ready
-            ? "Local setup is complete. Gameplay is still in development."
+            ? "Everything for this workspace, and what it still needs."
             : "Finish the required steps below to restore your local workspace.");
         if (upgradeNotice != null)
         {
@@ -157,8 +165,19 @@ public sealed partial class MainWindow
             upgradeNotice = null;
         }
         UpgradeOffer(checks.Running || child != null, ready || plan.ToolDigest == "");
-        DefinitionDashboard(checks);
-        body.Children.Add(GridOf("*,Auto", Text("Requirements", 17, Bright, true),
+        var playable = GameChoice.Ready(plan);
+        var original = plan.Edition == Edition.Original;
+        if (ready)
+            body.Children.Add(Panel(GridOf("*,12,Auto",
+                Stack(4, Text(playable ? "Ready to play" : "Choose your games to play", 16, playable ? Good : Warning, true),
+                    Text(playable ? "The Play page starts the server and the game together."
+                        : original ? "The original Diablo III needs your PC 1.0.8 game and your PS3 game."
+                        : "Play needs your PC game and your unpacked Switch 2.7.7 game.", 13, Muted)), new Border(),
+                Button(playable ? "Play" : "Choose games", () => Navigate(Section.Play), true))));
+        // Records only matter to people who add data of their own. The console archives work without them.
+        if (!original && (!ready || checks.SourceErrors > 0 || plan.Packs != "" || plan.Platform == "Loose" || plan.ConsoleIndex != "" || plan.Advanced))
+            DefinitionDashboard(checks);
+        body.Children.Add(GridOf("*,Auto", Text("Server", 17, Bright, true),
             Text($"{checks.ReadyCount} of 2 ready", 14, ready ? Good : Warning, true)));
         StatusRow(checks.Server, () => Navigate(Section.Setup), plan.Detached ? "Reinstall" : null);
         if (checks.Instance.State == RequirementState.Unconfigured)
@@ -171,19 +190,26 @@ public sealed partial class MainWindow
             StatusRow(checks.Instance, () => Navigate(Section.Setup));
         else
             StatusRow(checks.Instance, () => Navigate(Section.Diagnostics), "Details");
+        if (original)
+        {
+            SectionTitle("Game files");
+            GameFiles(child == null);
+            Footer(Text($"Last checked at {DateTime.Now:t}", 13, Muted), Button("Recheck", () => Navigate(Section.Home)));
+            return;
+        }
         var summary = checks.SourceErrors switch
         {
-            0 => "Not required for setup", 1 => "1 source needs attention",
+            0 => playable ? "Both games found" : "Play needs both games", 1 => "1 source needs attention",
             _ => $"{checks.SourceErrors} sources need attention"
         };
-        body.Children.Add(GridOf("*,Auto", Text("Optional data", 17, Bright, true),
+        body.Children.Add(GridOf("*,Auto", Text("Game files", 17, Bright, true),
             Text(summary, 13, checks.SourceErrors == 0 ? Muted : Warning)));
         StatusRow(checks.Client, () => Navigate(Section.Sources));
         StatusRow(checks.ConsoleData, () => Navigate(Section.Sources, true));
         StatusRow(checks.Packs, () => Navigate(Section.Packs));
         Footer(checks.ConsoleData.Passed && plan.Platform != "None"
                 ? Button("Browse game files", BrowseGame) : Text($"Last checked at {DateTime.Now:t}", 13, Muted),
-            Button("Recheck", () => Navigate(Section.Home), true));
+            Button("Recheck", () => Navigate(Section.Home)));
     }
 
     void Diagnostics(Requirements checks)

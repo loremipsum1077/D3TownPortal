@@ -26,9 +26,17 @@ public sealed class GameServer(string home)
         "https://github.com/protocolbuffers/protobuf/releases/download/v2.6.0/protoc-2.6.0-win32.zip",
         "AC837F5543FF5C318BB93D0306D12EECF1FBA90001D9D6409AA18057BC6443DA");
 
+    // The compiler. It is free and may be shared, and it needs no installation. The
+    // original game's server is built with it too, so it is kept once for both.
+    public static readonly Download Compiler = new("llvm-mingw-20261117-ucrt-x86_64",
+        "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip",
+        "4D002E330A0F703625AA5CCBC37E96F8F824413E163BFC7336774AABD2C3A412");
+    // Its parts for other kinds of processor.
+    static readonly string[] CompilerUnused = ["aarch64-w64-mingw32", "armv7-w64-mingw32", "i686-w64-mingw32", "python"];
+
     // The source folders that decide whether the server must be built again.
     static readonly string[] Inputs = ["game/", "sql/", "src/", "cmake/", "tools/d3-local-launch/", "tools/Build-GameServer.ps1"];
-    const long FreeSpace = 2L << 30;
+    const long FreeSpace = 3L << 30;
 
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(30) };
     static readonly Lazy<(string Package, string Source)> Bundled = new(() =>
@@ -100,17 +108,17 @@ public sealed class GameServer(string home)
             "The game's program was not found. Choose the unpacked Switch 2.7.7 folder that holds both exefs and romfs in Data Sources.");
         var ready = Check(gameData) == State.Ready;
         Unpack(token);
-        await Unzip(Python, PythonExe, progress, token);
+        progress.Report("Getting the tools that build the game server…");
+        await Unzip(Python, Path.Combine(Root, "tools", Python.Name), "tools", token);
         if (ready) return;
 
-        var tools = await BuildTools.Find(token);
-        if (!tools.Ready) throw new InvalidDataException("Install Microsoft's C++ build tools first. The button is above.");
         if (!File.Exists(Server) && new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Root))!).AvailableFreeSpace < FreeSpace)
-            throw new InvalidDataException("Building the game server needs 2 GB of free disk space.");
+            throw new InvalidDataException("Building the game server needs 3 GB of free disk space.");
         var wanted = Wanted(program);
         File.Delete(BuiltFile);
         File.Delete(BuildLog);
-        await Unzip(Protoc, ProtocExe, progress, token);
+        await Unzip(Protoc, Path.Combine(Root, "tools", Protoc.Name), "", token);
+        var compiler = await GetCompiler(home, progress, token);
         await GetDecomp(progress, token);
 
         // The converted program belongs to one game copy. Convert it again each time.
@@ -118,13 +126,13 @@ public sealed class GameServer(string home)
         File.Delete(Path.Combine(Decomp, "data", "2.7.7", "main.elf"));
         var game = Path.GetDirectoryName(Path.GetDirectoryName(program))!;
         const string tables = "The server's tables could not be read from your game. Play needs the Switch 2.7.7 update. Open build log shows the details.";
-        await Run(PythonExe, ["-X", "utf8", Path.Combine(Decomp, "tools", "bootstrap_game_data.py"), "--only", "2.7.7", game], tools, tables, token);
-        await Run(PythonExe, ["-X", "utf8", Path.Combine(Decomp, "tools", "bootstrap_protobuf.py"), "--protoc", ProtocExe], tools, tables, token);
+        await Run(PythonExe, ["-X", "utf8", Path.Combine(Decomp, "tools", "bootstrap_game_data.py"), "--only", "2.7.7", game], compiler, tables, token);
+        await Run(PythonExe, ["-X", "utf8", Path.Combine(Decomp, "tools", "bootstrap_protobuf.py"), "--protoc", ProtocExe], compiler, tables, token);
 
         progress.Report("Building the game server…");
         var started = DateTime.UtcNow;
         var build = Run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-            Path.Combine(Checkout, "tools", "Build-GameServer.ps1"), "-Decomp", Decomp], tools,
+            Path.Combine(Checkout, "tools", "Build-GameServer.ps1"), "-Decomp", Decomp, "-Llvm", compiler], compiler,
             "The game server could not be built. Open build log shows the details.", token);
         while (await Task.WhenAny(build, Task.Delay(2000, CancellationToken.None)) != build)
         {
@@ -162,11 +170,20 @@ public sealed class GameServer(string home)
         await File.WriteAllTextAsync(stamp, DecompCommit, token);
     }
 
-    async Task Unzip(Download item, string wanted, IProgress<string> progress, CancellationToken token)
+    // The compiler's folder, which holds bin. Downloads it the first time.
+    internal static async Task<string> GetCompiler(string home, IProgress<string> progress, CancellationToken token)
     {
-        if (File.Exists(wanted)) return;
-        progress.Report("Getting the tools that build the game server…");
-        var folder = Path.Combine(Root, "tools", item.Name);
+        var folder = Path.Combine(home, "tools", Compiler.Name);
+        if (!Directory.Exists(folder)) progress.Report("Getting the free LLVM compiler, 190 MB. This happens once…");
+        await Unzip(Compiler, folder, Path.Combine(Compiler.Name, "bin"), token,
+            name => !CompilerUnused.Any(part => name.StartsWith($"{Compiler.Name}/{part}/", StringComparison.Ordinal)));
+        return Path.Combine(folder, Compiler.Name);
+    }
+
+    // Gets a tool once. A finished folder is only ever moved into place whole.
+    internal static async Task Unzip(Download item, string folder, string wanted, CancellationToken token, Func<string, bool>? include = null)
+    {
+        if (Directory.Exists(folder)) return;
         var stage = folder + ".new";
         var file = folder + ".zip";
         Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
@@ -176,9 +193,17 @@ public sealed class GameServer(string home)
             if (!Setup.Hash(file).Equals(item.Sha256, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("A downloaded tool did not match its expected contents. Try again later.");
             if (Directory.Exists(stage)) Directory.Delete(stage, true);
-            ZipFile.ExtractToDirectory(file, stage);
-            token.ThrowIfCancellationRequested();
-            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            using (var zip = ZipFile.OpenRead(file))
+                foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith('/') && include?.Invoke(e.FullName) != false))
+                {
+                    token.ThrowIfCancellationRequested();
+                    var path = Path.GetFullPath(Path.Combine(stage, entry.FullName));
+                    if (!path.StartsWith(Path.GetFullPath(stage) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("A downloaded tool holds an unexpected name.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    entry.ExtractToFile(path);
+                }
+            if (!Directory.Exists(Path.Combine(stage, wanted))) throw new InvalidDataException("A downloaded tool is not complete. Try again later.");
             Directory.Move(stage, folder);
         }
         finally { File.Delete(file); }
@@ -254,7 +279,7 @@ public sealed class GameServer(string home)
         File.WriteAllLines(list, names);
     }
 
-    async Task Run(string exe, string[] args, BuildTools.Found tools, string failure, CancellationToken token)
+    async Task Run(string exe, string[] args, string compiler, string failure, CancellationToken token)
     {
         var start = new ProcessStartInfo(exe)
         {
@@ -266,8 +291,8 @@ public sealed class GameServer(string home)
         foreach (var name in start.Environment.Keys.Where(k => k.StartsWith("PYTHON", StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(name);
         start.Environment.Remove("PSModulePath");  // PowerShell 7's modules do not load in Windows PowerShell.
-        start.Environment["PATH"] = string.Join(';', new[] { Path.GetDirectoryName(PythonExe), Path.GetDirectoryName(tools.Clang),
-            Path.GetDirectoryName(tools.Cmake), Environment.GetEnvironmentVariable("PATH") }.Where(p => !string.IsNullOrEmpty(p)));
+        start.Environment["PATH"] = string.Join(';', new[] { Path.GetDirectoryName(PythonExe), Path.Combine(compiler, "bin"),
+            Environment.GetEnvironmentVariable("PATH") }.Where(p => !string.IsNullOrEmpty(p)));
         await using var log = TextWriter.Synchronized(new StreamWriter(BuildLog, append: true) { AutoFlush = true });
         using var child = new Process { StartInfo = start };
         child.OutputDataReceived += (_, e) => { if (e.Data != null) log.WriteLine(e.Data); };

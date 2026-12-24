@@ -104,6 +104,8 @@ public sealed partial class MainWindow : Window
             if (plan.Complete && plan.Page == Step.Home)
                 section = preferences.Start switch
                 {
+                    // These pages are about the current game's data.
+                    StartPage.Sources or StartPage.Packs or StartPage.Coverage when plan.Edition == Edition.Original => Section.Home,
                     StartPage.Sources => Section.Sources,
                     StartPage.Packs => Section.Packs,
                     StartPage.Coverage => Section.Coverage,
@@ -152,13 +154,12 @@ public sealed partial class MainWindow : Window
         validation?.Cancel();
         DiscardInstall();
         plan.Page = step;
-        if (step != Step.Review) plan.QuickReview = false;
         Save();
         message.Text = "";
         selector.Child = step == Step.Home ? WorkspaceSelector() : Button("Settings", OpenSettings);
         rail.Children.Clear();
         sidebarBottom.Children.Clear();
-        if (step == Step.Welcome || step == Step.Home) sidebarBottom.Children.Add(ModeSwitch());
+        if (step is Step.Welcome or Step.Install or Step.Home) sidebarBottom.Children.Add(ModeSwitch());
         if (offerUpdate != null) sidebarBottom.Children.Add(offerUpdate);
         sidebarBottom.Children.Add(Text($"Development build   /   {AppRelease.Current}", 12, Faint));
         body.Children.Clear();
@@ -172,7 +173,9 @@ public sealed partial class MainWindow : Window
             DrawSection();
             return;
         }
-        string[] names = ["Get started", "Installation", "PC client", "Game data", "Review"];
+        // Choosing the games is the whole setup. The other steps are for people who want another installation or data.
+        string[] names = step == Step.Welcome ? ["Choose your games", "Play"]
+            : plan.Edition == Edition.Original ? ["Your games", "Installation"] : ["Your games", "Installation", "PC client", "Game data", "Review"];
         for (var i = 0; i < names.Length; i++)
         {
             var active = (int)step == i;
@@ -184,8 +187,6 @@ public sealed partial class MainWindow : Window
                     Text($"{i + 1}", 14, active ? Sky : Faint, true), Text(names[i], 15, color, active))
             });
         }
-        rail.Children.Add(new Border { Padding = new Thickness(14, 15),
-            Child = Text("Workspace", 15, Muted, true) });
         switch (step)
         {
             case Step.Welcome: Welcome(); break;
@@ -198,41 +199,35 @@ public sealed partial class MainWindow : Window
 
     void Welcome()
     {
-        Heading("Setup guide   /   01", "Set up your workspace",
-            "Choose how to install D3Sanctuary. You can close this guide and pick up where you left off.");
-        var options = new[]
+        Heading("Setup guide", "Set up Diablo III",
+            "Choose the games you own. TownPortal only reads them, and gets or builds everything else on this PC.");
+        SectionTitle("Which Diablo III?");
+        EditionTiles(true);
+        SectionTitle("Your games");
+        var ready = GameFiles(true);
+        GameHelp();
+        if (!ready && plan.Edition == Edition.Current && GameChoice.Ready(plan, joining: true))
+            body.Children.Add(Panel(GridOf("*,12,Auto", Stack(3, Text("Only joining a friend’s game?", 15, Bright, true),
+                Text("You only need the PC game. Your friend’s PC runs the rest.", 13, Muted)), new Border(),
+                Button("Set up to join", () => { playMode = PlayRun.Mode.Join; FinishSetup(); }))));
+        var finish = Button("Set up  →", FinishSetup, true);
+        finish.IsEnabled = ready;
+        Footer(Link("More setup options", () => ShowPage(Step.Install)), finish);
+    }
+
+    // Installs the server for this workspace, then opens Play when there is something to play.
+    void FinishSetup()
+    {
+        plan.Complete = false;
+        Save();
+        var reporter = new Progress<string>(text => { if (busy != null) message.Text = text; });
+        Run(Operation.Setup, "Preparing your workspace…", token => Task.Run(() =>
+            // The original game does not use the current game's folders, so they cannot be in its way.
+            setup.Prepare(plan, reporter, token, checkSources: plan.Edition == Edition.Current), token), () =>
         {
-            ("Express setup", "Install the included development build for this user. Works offline."),
-            ("Custom setup", "Choose where to install the included server."),
-            ("Use an existing installation", "Connect a trusted D3Sanctuary executable you already have."),
-            ("Developer setup", "Build from a local source checkout using CMake and Visual Studio.")
-        };
-        for (var i = 0; i < options.Length; i++)
-        {
-            var mode = (Route)i;
-            if (mode == Route.Developer && !plan.Advanced) continue;
-            var selected = plan.Mode == mode;
-            var title = Text(options[i].Item1, 16, Bright, true);
-            var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Welcome); });
-            AutomationProperties.SetName(option, options[i].Item1 + (selected ? ", selected" : ""));
-            AutomationProperties.SetHelpText(option, options[i].Item2);
-            option.HorizontalAlignment = HorizontalAlignment.Stretch;
-            option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            option.Padding = new Thickness(0);
-            option.Content = Panel(GridOf("32,*", Dot(selected),
-                Stack(4, GridOf("*,Auto", title, Text(i == 0 ? "Recommended" : "", 13, Good, true)),
-                    Text(options[i].Item2, 14, Muted))), selected);
-            body.Children.Add(option);
-        }
-        body.Children.Add(Text("Setup prepares a local test instance. Game support is still in development.", 13, Muted));
-        var express = plan.Mode == Route.Express;
-        var actions = Row(10, Button(express ? "Step by step" : "Continue  →", () => ShowPage(Step.Install), !express));
-        if (express) actions.Children.Add(Button("Review Express setup  →", () =>
-        {
-            plan.QuickReview = true;
-            ShowPage(Step.Review);
-        }, true));
-        Footer(Button("Save & exit", Close), actions);
+            section = GameChoice.Ready(plan, playMode == PlayRun.Mode.Join) ? Section.Play : Section.Home;
+            ShowPage(Step.Home);
+        });
     }
 
     void Field(string label, string value, Action<string> set, bool file = false, Action<string>? picked = null,
@@ -267,32 +262,56 @@ public sealed partial class MainWindow : Window
             GridOf("*,10,Auto", input, new Border(), browse)));
     }
 
+    void InstallChoices()
+    {
+        var options = new[]
+        {
+            ("Express setup", "Install the included server for this Windows user."),
+            ("Custom setup", "Choose where to install the included server."),
+            ("Use an existing installation", "Connect a trusted D3Sanctuary executable you already have."),
+            ("Developer setup", "Build from a local source checkout using CMake and Visual Studio.")
+        };
+        for (var i = 0; i < options.Length; i++)
+        {
+            var mode = (Route)i;
+            if (mode == Route.Developer && !plan.Advanced) continue;
+            var selected = plan.Mode == mode;
+            var option = Button("", () => { plan.Mode = mode; Changed(); ShowPage(Step.Install); });
+            AutomationProperties.SetName(option, options[i].Item1 + (selected ? ", selected" : ""));
+            AutomationProperties.SetHelpText(option, options[i].Item2);
+            option.HorizontalAlignment = HorizontalAlignment.Stretch;
+            option.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            option.Padding = new Thickness(0);
+            option.Content = Panel(GridOf("32,*", Dot(selected),
+                Stack(4, GridOf("*,Auto", Text(options[i].Item1, 16, Bright, true), Text(i == 0 ? "Recommended" : "", 13, Good, true)),
+                    Text(options[i].Item2, 14, Muted))), selected);
+            body.Children.Add(option);
+        }
+    }
+
     void Installation()
     {
         Heading("Setup guide   /   02", "Install D3Sanctuary", plan.Mode switch
         {
             Route.Existing => "Select a trusted executable. It will be run in place after you confirm setup.",
             Route.Developer => "Only select source code you trust. The build runs locally and uses a separate build folder.",
-            _ => "The management server is included. No downloads, developer tools or administrator access required."
+            _ => "The server that TownPortal includes is the right choice for almost everyone."
         });
+        InstallChoices();
         if (plan.Mode == Route.Custom) Field("Install in a dedicated folder", plan.Folder, v => plan.Folder = v);
         if (plan.Mode == Route.Existing) Field("Server executable", plan.Existing, v => plan.Existing = v, true);
         if (plan.Mode == Route.Developer) Field("D3Sanctuary source folder", plan.Source, v => plan.Source = v);
         if (plan.Mode == Route.Express) body.Children.Add(Panel(Stack(6, Text("Installation folder", 15, Bright, true),
             Text(setup.DefaultFolder, 14, Muted))));
-        body.Children.Add(Panel(Stack(9, Text("System check", 16, Bright, true),
-            Text("✓   Windows x64", 14, Good), Text("✓   Desktop runtime included", 14, Good),
-            Text(plan.Mode switch { Route.Developer => "Next we’ll check for CMake and the source files.",
-                Route.Existing => "Next we’ll check your selection.", _ => "Next we’ll check storage and write access." }, 14, Muted))));
         body.Children.Add(Text("Your private instance stays separate from the game installation.", 14, Muted));
         Footer(Button("Back", () => ShowPage(Step.Welcome)), Button("Check & continue  →", () =>
-            Check(() => setup.CheckInstall(plan), Step.Client), true));
+            Check(() => setup.CheckInstall(plan), plan.Edition == Edition.Original ? Step.Welcome : Step.Client), true));
     }
 
     void Client()
     {
         Heading("Setup guide   /   03", "Find your PC client",
-            "Optional. Choose an existing Windows installation to verify its version and storage. Your game files stay untouched.");
+            "Play needs it. You can skip it now and add it later. Your game files stay untouched.");
         body.Children.Add(FindGames());
         Field("Diablo III folder", plan.Pc, v => plan.Pc = v);
         body.Children.Add(Panel(Stack(7, Text("What to look for", 15, Bright, true),
@@ -333,7 +352,7 @@ public sealed partial class MainWindow : Window
     void Data()
     {
         Heading("Setup guide   /   04", "Choose game data",
-            "Select a Switch or PS4 game folder, a loose export or custom packs. Loose files work without archives.");
+            "Play needs the unpacked Switch 2.7.7 game. A PS4 game, a loose export or custom packs are for testing data.");
         body.Children.Add(FindGames());
         var choices = Row(8, Button("Choose folder…", () => ChooseGame(plan, true)));
         foreach (var platform in new[] { "None", "Switch", "PS4", "Loose" })

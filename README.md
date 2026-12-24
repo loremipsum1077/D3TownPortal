@@ -1,20 +1,62 @@
 > [!CAUTION]
 > Diablo is a registered trademark and Diablo III is the intellectual property of Blizzard Entertainment. D3TownPortal and its associated repositories are NOT affiliated with or endorsed by Blizzard Entertainment, Nintendo or Sony Interactive Entertainment, and we claim no rights to the game.
 >
-> **You must own every version of Diablo III that this project works with:** the Windows PC game from Battle.net, and the Nintendo Switch and PlayStation 4 releases whose data it reads. TownPortal only points the server at your own copies. It never bundles, downloads or shares game files, game data or keys.
+> **You must own every version of Diablo III that this project works with:** the Windows PC game from Battle.net, and the console releases whose data it reads (Nintendo Switch, PlayStation 4, or PlayStation 3 for the original game). TownPortal only points the server at your own copies. It never bundles, downloads or shares game files, game data or keys.
 
 > [!IMPORTANT]
 > This project is for fun and education only. It is intended for **local gameplay** with no internet, on your own computer, much like playing the game offline on a console. TownPortal does not offer, sponsor or support public servers.
 
 # D3TownPortal
 
-**Workspace manager for [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
+**Play Diablo III on your own PC, without the internet, with [D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary)**
 
-A Windows x64 desktop launcher for a local D3Sanctuary server: install it, find your PC and console games, choose data sources and packs, and keep workspaces, backups and support reports. The packaged app includes Avalonia, the .NET runtime and a development build of Sanctuary with built-in data support. It can set up and test a private instance offline. The **Play** page starts the local servers and the PC client with `d3sanctuary play`. You choose your PC client and your unpacked Switch 2.7.7 game; TownPortal gets everything else and [builds the game server](#the-game-server) on your PC the first time you play. A friend who only joins a game builds nothing.
+TownPortal is one Windows program. You show it the games you own and press **Play**. It gets the server, builds what it needs on your PC, starts everything together with the game and stops it when the game closes. It never changes your games.
 
 It does not bundle Diablo III, and it does not offer a public server.
 
-## What’s new in 0.2.1
+## Quick start
+
+1. Choose the Diablo III you want to play, and check that you have both of its games:
+
+   | Version | On the PC | From a console | Free space |
+   | --- | --- | --- | --- |
+   | **Current Diablo III** | The Battle.net game, 2.8.0 (2.8.0.99920) | Your Switch game, 2.7.7, [unpacked](#unpack-your-switch-game) | A few GB |
+   | **Original Diablo III**, before Reaper of Souls | The PC game 1.0.8 (1.0.8.16603) | Your PS3 disc BLES01921, [unpacked and decrypted](#prepare-the-original-games) | 14 GB |
+
+   To join a friend's game of the current version you only need the PC game.
+2. Download **D3TownPortal.exe** from [Releases](https://github.com/loremipsum1077/D3TownPortal/releases) and open it. There is nothing to install. The program is not signed, so Windows may say that it protected your PC. Choose **More info**, then **Run anyway**.
+3. Choose the version and its two folders. A folder that cannot be used says why, next to its button. For the current version, **Find games…** can look for them. Then choose **Set up**.
+4. On the **Play** page, choose **Set up and play**. TownPortal gets everything it needs by itself. You need no compiler or other program.
+5. The first start builds the server and takes several minutes. Later the button says **Play** and the game starts at once.
+6. At the game's login page, type any made-up name and password. It is checked on your PC only. Never type your real Battle.net password. An account that you gave a password on the **Accounts** page needs that password.
+
+Close the game to stop everything. Your heroes are saved on your PC. If something goes wrong, see [Troubleshooting](#troubleshooting-and-sharing-a-report).
+
+### Unpack your Switch game
+
+TownPortal needs the game's files, not the package from the console. You need the base game, its 2.7.7 update and the keys of your own Switch. TownPortal never asks for keys and cannot unpack the game for you.
+
+Follow [Extract the 2.7.7 update with hactool](https://github.com/loremipsum1077/NSDiablo3Decomp/blob/HEAD/AGENTS.md#1-extract-the-277-update-with-hactool), including its last step for the RomFS, which takes about 16 GB. Stop there; TownPortal does the rest. You should have one folder like this, and that is the folder to choose:
+
+```text
+2.7.7\
+  exefs\   main and a few small files
+  romfs\   CPKs and other folders
+```
+
+### Prepare the original games
+
+- **PC game 1.0.8.16603.** Battle.net installs only the current version, so you need an installation that you kept from that time. Choose the folder that holds `Diablo III.exe`. TownPortal plays a copy of it.
+- **PS3 game.** It must be the European disc, BLES01921, version 01.00, without an update. Copy the files out of your disc, so that you have a folder with `PS3_GAME` in it. Then decrypt `PS3_GAME\USRDIR\EBOOT.BIN` with **Decrypt PS3 Binaries** in [RPCS3](https://rpcs3.net). It puts the result, `EBOOT.elf`, beside it, where TownPortal looks for it.
+
+The original game has no **Host** or **Join** yet. You make its heroes on the Play page.
+
+## What’s new in the next version
+
+- **Set up** is one page: choose the version and its two games, then play.
+- You can choose the **original Diablo III**, 1.0.8, beside the current one.
+
+## Added in 0.2.1
 
 - **Play** gets the server files and builds the game server on your PC, and builds it again when an update needs it. You only choose your PC client and your unpacked Switch 2.7.7 game.
 
@@ -30,13 +72,11 @@ It does not bundle Diablo III, and it does not offer a public server.
 - **Data Packs** can review updates, install dependencies together and restore an earlier pack selection. [Try the offline update and rollback walkthrough](PACKS.md#try-an-update-and-rollback-offline).
 - New installations use one native `d3sanctuary.exe` for management and data. TownPortal still verifies the companion file for older installations that recorded one.
 
-## First run
+## More setup options
 
-1. Open **D3TownPortal.exe**. In a locally packaged checkout it lives in `dist\`. You can copy that one file to another folder. No terminal, Python, Git, compiler or separate .NET installation is needed to use Express.
-2. Choose **Review Express setup**. Check the proposed location. Use **Edit** to add optional data or **Fix** to correct a problem.
-3. Choose **Finish setup**. TownPortal verifies the installed executable, runs the management setup and health checks, then tests a 120-tick offline simulation. **Setup complete** means the local workspace is configured. It does not indicate a playable game.
+**More setup options** in the guide is for another installation folder, your own server, or data for testing. It goes through the installation, the PC client, the game data and a review. **Finish setup** checks the installed server, runs its health checks and a short offline test. You can finish without games and add them later on the Play page.
 
-Choose **Step by step** for a guided walkthrough. Closing the guide saves your current page and choices on this computer. Reopening it returns to that point. If you cancel during installation, retry from Review. Setup rechecks completed work and reuses an identical installed executable.
+Closing the guide saves your page and choices. If you cancel during installation, try again: finished work is checked and reused.
 
 ## Resume unfinished changes
 
@@ -95,7 +135,7 @@ The old files are retained for rollback. To undo a successful upgrade, open **Ba
 
 ## Find games
 
-Choose **Find games…** on the Express review page, during guided setup or under **Data Sources**. Browse to a parent folder such as `C:\Games` to start scanning. You can also type a path and choose **Scan folder**. Turn off **Include standard Windows PC locations** to omit the extra check in Program Files.
+Choose **Find games…** in the setup guide, on **Play** or under **Data Sources**. Browse to a parent folder such as `C:\Games` to start scanning. You can also type a path and choose **Scan folder**. Turn off **Include standard Windows PC locations** to omit the extra check in Program Files.
 
 TownPortal shows separate PC, Switch and PS4 matches, including duplicate installations. Paths inside the games folder are shown relative to it. Hover over a result for the full path. A single compatible option is preselected for an empty slot. Choose up to one PC and one console per workspace, then **Use selection** during setup or **Save selection** in an existing workspace. Use separate workspaces to switch between console sources. Unselected saved sources and custom packs stay in place.
 
@@ -215,10 +255,9 @@ Settings are under `%LOCALAPPDATA%\D3TownPortal`. The default workspace keeps `s
 The game server is recovered game code, so it is never part of a download. TownPortal builds it on your PC, from public source and the tables in your own Switch game, when you press **Set up and play**. It needs:
 
 - your unpacked Switch 2.7.7 game with both `exefs` and `romfs`,
-- the internet and 2 GB of free disk space for the first build,
-- Microsoft's free C++ build tools with Clang. If they are missing, Play shows **Install build tools**, which starts Microsoft's own signed installer. Windows asks for your permission, and the download is several GB.
+- the internet and 3 GB of free disk space for the first build.
 
-TownPortal gets the NSDiablo3Decomp source at a fixed commit, Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.
+TownPortal gets the NSDiablo3Decomp source at a fixed commit, the free [LLVM compiler](https://github.com/mstorsjo/llvm-mingw), Python and protoc from their public addresses and checks each one against an expected hash. The D3Sanctuary source and the guarded launcher come inside TownPortal. The build script also gets SIMDe and SQLite, with fixed hashes. When a TownPortal update brings a newer server, the next Play builds it again and compiles only what changed.
 
 Everything is in `%LOCALAPPDATA%\D3TownPortal\game-server`, shared by all workspaces, with `build.log` for the last build. It holds files made from your game, so keep it private. You can delete the folder while TownPortal is closed; the next Play makes it again. Heroes are kept elsewhere.
 

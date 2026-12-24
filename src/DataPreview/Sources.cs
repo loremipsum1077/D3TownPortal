@@ -14,7 +14,7 @@ public static class Sources
         var manifest = Path.Combine(root, ".build.info");
         if (!Path.IsPathFullyQualified(root) || !File.Exists(manifest)
             || !new[] { "Diablo III.exe", "Diablo III64.exe", "x64/Diablo III64.exe" }.Any(f => File.Exists(Path.Combine(root, f))))
-            throw new InvalidDataException("Select the folder with .build.info and the game, or skip this step.");
+            throw new InvalidDataException("Diablo III was not found here. Choose the folder that Battle.net installed it in.");
         var rows = File.ReadLines(manifest).Where(l => l.Length > 0).Select(l => l.Split('|')).ToArray();
         var fields = rows.FirstOrDefault()?.Select(s => s.Split('!')[0]).ToList() ?? [];
         var active = fields.IndexOf("Active");
@@ -22,10 +22,11 @@ public static class Sources
         var version = fields.IndexOf("Version");
         if (Math.Min(active, Math.Min(build, version)) < 0 || fields.Distinct().Count() != fields.Count
             || rows.Skip(1).Any(r => r.Length != fields.Count || r[active] is not ("0" or "1")))
-            throw new InvalidDataException("The client manifest is incomplete. Repair the client or skip this step.");
+            throw new InvalidDataException("This Diablo III installation is incomplete. Use Scan and Repair in Battle.net, then choose it again.");
         var live = rows.Skip(1).Where(r => r[active] == "1").Select(r => (Key: r[build], Version: r[version])).Distinct().ToArray();
         if (live.Length != 1 || !Regex.IsMatch(live[0].Key, @"\A[0-9a-fA-F]{32}\z") || live[0].Version != "2.8.0.99920")
-            throw new InvalidDataException("Expected one active Windows build 2.8.0.99920. Choose another installation or skip.");
+            throw new InvalidDataException((live.Length == 1 ? $"This is Diablo III {live[0].Version}. " : "") +
+                "Sanctuary works with the Windows version 2.8.0.99920 only.");
         var key = live[0].Key;
         var config = Path.Combine(root, "Data", "config", key[..2], key[2..4], key);
         var data = Path.Combine(root, "Data", "data");
@@ -42,7 +43,7 @@ public static class Sources
             || !Regex.IsMatch(meta.GetValueOrDefault("encoding", ""), @"^[a-fA-F0-9]{32}\s+[a-fA-F0-9]{32}$")
             || !Directory.Exists(data) || !Directory.EnumerateFiles(data, "*.idx").Any(Nonempty)
             || !Directory.EnumerateFiles(data, "data.???").Any(f => Regex.IsMatch(f, @"data\.[0-9]{3}$") && Nonempty(f)))
-            throw new InvalidDataException("Client storage is incomplete. Repair it or skip this step.");
+            throw new InvalidDataException("This Diablo III installation is incomplete. Use Scan and Repair in Battle.net, then choose it again.");
         return "Windows 2.8.0.99920  ·  Storage verified";
     }
 
