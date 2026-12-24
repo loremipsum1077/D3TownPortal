@@ -1,0 +1,56 @@
+name: Feature request
+description: Ask for something new in the TownPortal app.
+title: "Feature request: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TownPortal is for local play, alone or with friends. Public servers are out of scope.
+        For changes to the game itself, such as loot, monsters or server rules, ask [in D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary/issues/new/choose).
+        One request per issue makes each one easier to track.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should it do?
+      description: Describe it as you would see it in the app.
+      placeholder: Show how long I've played each hero.
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Where does it fit?
+      description: Your best guess is fine.
+      options:
+        - Play
+        - Accounts
+        - Seasons & events
+        - Server rules
+        - Logs
+        - Setup or the first-run guide
+        - Data Sources
+        - Data Packs
+        - Backups or workspaces
+        - Settings or app updates
+        - A new page
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: What would it help you do?
+      description: What you do today instead, if anything.
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else
+      description: Links, sketches or screenshots showing it. Never attach game files.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I checked the [README](https://github.com/loremipsum1077/D3TownPortal#readme) and the open issues, and it isn't there yet.
+          required: true

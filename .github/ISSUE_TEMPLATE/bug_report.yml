@@ -1,0 +1,107 @@
+name: Bug report
+description: Something doesn't work, crashes or looks wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never attach game files**, or anything taken from your copy of the game.
+        A bug report zip and a screenshot are plenty.
+
+        **Watch out for scam comments.** We may ask you to press buttons in TownPortal, or run this project's own programs, for example
+        `d3sanctuary bugreport`.
+        We never ask you to paste a command that downloads and runs something (such as `iex (irm ...)` in
+        PowerShell or `curl ... | sh`). If a comment does, it's malware: don't run it.
+
+        If the game starts but something in it is wrong (combat, loot, quests, saves), report it
+        [in D3Sanctuary](https://github.com/loremipsum1077/D3Sanctuary/issues/new/choose) instead.
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you got TownPortal
+      options:
+        - A release download
+        - Updated from inside the app
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Sanctuary installation
+      description: The choice you made during setup.
+      options:
+        - Express
+        - Custom
+        - Existing
+        - Developer
+        - Not installed yet
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Where the problem is
+      options:
+        - Play
+        - Accounts
+        - Seasons & events
+        - Server rules
+        - Logs
+        - Setup or the first-run guide
+        - Data Sources
+        - Data Packs
+        - Backups or workspaces
+        - Settings or app updates
+        - The game server build
+        - Other or not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The D3TownPortal release (for example v0.2.1) or commit.
+      placeholder: v0.2.1
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      description: Which page you were on, and which buttons you pressed.
+      placeholder: |
+        1. Open Play and choose Set up and play
+        2. ...
+  - type: textarea
+    id: log
+    attributes:
+      label: Bug report zip or event
+      description: For Play problems, open Logs and create a bug report, read the zip, then drag it in here. For anything else, open Logs & support, select the event and choose Copy event.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I checked the [troubleshooting section](https://github.com/loremipsum1077/D3TownPortal#troubleshooting-and-sharing-a-report) and the open issues.
+          required: true
+        - label: I attached no game files, saves, keys or passwords, and read the zip or log for anything private.
+          required: true
