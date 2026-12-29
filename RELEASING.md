@@ -4,7 +4,7 @@
 
 ## Enable Windows builds
 
-Development builds default to D3Sanctuary commit `7337bb963a2c1589082acd1e95a66b53fb14af95`. The pin is in the workflow, so changing it is reviewed like any other change. A manual run can test another full 40-character commit of the same owner’s D3Sanctuary repository. The selected build must include the native `d3sanctuary` target and report `nativeData: true` from `doctor`. A release tag needs the update public key, and a pinned commit that carries a D3Sanctuary release tag.
+Development builds default to D3Sanctuary commit `0a2190f3871cdce7f6987d608684db4074410ee1`. The pin is in the workflow, so changing it is reviewed like any other change. A manual run can test another full 40-character commit of the same owner’s D3Sanctuary repository. The selected build must include the native `d3sanctuary` target and report `nativeData: true` from `doctor`. A release tag needs the update public key, and a pinned commit that carries a D3Sanctuary release tag.
 
 Windows builds run `Build.ps1 -Test` with .NET 10 and the pinned sibling checkout, including the automated tests and an offline package smoke test. The optional interactive Windows tray test remains local. CI artifacts expire after seven days. Ordinary builds use a disposable development key. Use the signed draft assets for distribution.
 
